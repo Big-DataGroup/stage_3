@@ -1,0 +1,19 @@
+# Maven / Java
+target/
+*.jar
+*.war
+*.class
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Python / Entornos
+.venv/
+__pycache__/
+*.pyc
+
+# Sistema
+.DS_Store
+Thumbs.db
