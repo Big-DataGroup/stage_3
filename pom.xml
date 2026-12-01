@@ -4,7 +4,7 @@
                              http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>org.ulpgc.bigdata</groupId>
-    <artifactId>stage_2_search_engine</artifactId>
+    <artifactId>stage_3_search_engine</artifactId>
     <version>1.0.0</version>
     <packaging>pom</packaging>
 
@@ -19,4 +19,12 @@
         <module>indexing-service</module>
         <module>search-service</module>
     </modules>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.hazelcast</groupId>
+            <artifactId>hazelcast</artifactId>
+            <version>5.4.0</version> <!-- Ajustar a la misma versión de Persona 1 -->
+        </dependency>
+    </dependencies>
 </project>

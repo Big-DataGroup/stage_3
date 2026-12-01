@@ -1,0 +1,17 @@
+{
+  "service": {
+    "id": "search-node-1",
+    "name": "search-service",
+    "tags": ["design-b", "worker"],
+    "address": "127.0.0.1",
+    "port": 8081,
+    "check": {
+      "id": "search-node-1-readiness",
+      "name": "Search Index Readiness Check",
+      "http": "http://127.0.0.1:8081/internal/health/ready",
+      "interval": "2s",
+      "timeout": "1s",
+      "deregister_critical_service_after": "30s"
+    }
+  }
+}

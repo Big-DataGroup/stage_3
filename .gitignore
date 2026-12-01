@@ -1,19 +1,39 @@
-# Maven / Java
+# Maven y Java compilado
 target/
 *.jar
 *.war
+*.ear
 *.class
+hs_err_pid*
 
-# IDEs
+# IDEs (IntelliJ IDEA, PyCharm, VS Code)
 .idea/
 *.iml
+*.ipr
+*.iws
 .vscode/
 
-# Python / Entornos
+# Python (scripts de benchmark, mock e integridad)
 .venv/
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 
-# Sistema
+# Configuraciones autogeneradas y datos temporales de ejecución
+deploy/design_a/nginx.conf
+deploy/design_b/nginx.conf
+consul-data/
+local_index/
+*.pid
+*.log
+
+# Binarios locales (por si se copian accidentalmente dentro del proyecto)
+consul.exe
+consul-template.exe
+nginx.exe
+
+# Archivos del sistema operativo
 .DS_Store
 Thumbs.db
+desktop.ini

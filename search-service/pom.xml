@@ -7,7 +7,7 @@
 
     <parent>
         <groupId>org.ulpgc.bigdata</groupId>
-        <artifactId>stage_2_search_engine</artifactId>
+        <artifactId>stage_3_search_engine</artifactId>
         <version>1.0.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
