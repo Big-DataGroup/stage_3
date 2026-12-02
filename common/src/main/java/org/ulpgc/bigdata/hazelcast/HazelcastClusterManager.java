@@ -6,6 +6,9 @@ import com.hazelcast.config.FileSystemXmlConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
+import org.ulpgc.bigdata.model.DocumentMetadata;
+import org.ulpgc.bigdata.model.Posting;
+import java.util.List;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -47,5 +50,13 @@ public class HazelcastClusterManager {
         if (instance != null && instance.getLifecycleService().isRunning()) {
             instance.shutdown();
         }
+    }
+
+    public IMap<String, List<Posting>> getTypedInvertedIndexMap() {
+        return instance.getMap(INVERTED_INDEX_MAP);
+    }
+
+    public IMap<String, DocumentMetadata> getTypedDocMetadataMap() {
+        return instance.getMap(DOC_METADATA_MAP);
     }
 }
