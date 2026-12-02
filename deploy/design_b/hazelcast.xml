@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hazelcast xmlns="http://www.hazelcast.com/schema/config"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://www.hazelcast.com/schema/config
+           http://www.hazelcast.com/schema/config/hazelcast-config-5.4.xsd">
+
+    <!-- Nombre del clúster separado por diseño para evitar mezclar nodos A y B -->
+    <cluster-name>search-cluster-design-b</cluster-name>
+
+    <network>
+        <port auto-increment="true" port-count="20">5701</port>
+        <join>
+            <!-- Desactivado porque los switches del laboratorio suelen bloquear multicast -->
+            <multicast enabled="false"/>
+            <tcp-ip enabled="true">
+                <!-- Reemplazar/añadir las IPs físicas de los ordenadores del laboratorio -->
+                <member>127.0.0.1</member>
+                <!-- <member>10.22.X.101</member> -->
+                <!-- <member>10.22.X.102</member> -->
+                <!-- <member>10.22.X.103</member> -->
+            </tcp-ip>
+        </join>
+    </network>
+
+    <!-- Mapa distribuido para el Índice Invertido (término -> lista de postings) -->
+    <map name="distributed-inverted-index">
+        <!-- 1 copia de respaldo síncrona en otro nodo físico: soporta caída de 1 nodo sin perder datos -->
+        <backup-count>1</backup-count>
+        <async-backup-count>0</async-backup-count>
+        <!-- Permite leer desde backups si el dueño primario está ocupado o migrando -->
+        <read-backup-data>true</read-backup-data>
+        <statistics-enabled>true</statistics-enabled>
+    </map>
+
+    <!-- Mapa distribuido para metadatos/versiones de documentos indexados -->
+    <map name="distributed-doc-metadata">
+        <backup-count>1</backup-count>
+        <async-backup-count>0</async-backup-count>
+        <statistics-enabled>true</statistics-enabled>
+    </map>
+
+</hazelcast>

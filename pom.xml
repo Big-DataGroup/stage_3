@@ -14,9 +14,18 @@
     </properties>
 
     <modules>
+        <module>common</module>
         <module>control-module</module>
         <module>ingestion-service</module>
         <module>indexing-service</module>
         <module>search-service</module>
     </modules>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.hazelcast</groupId>
+            <artifactId>hazelcast</artifactId>
+            <version>5.4.0</version> <!-- Ajustar a la misma versión de Persona 1 -->
+        </dependency>
+    </dependencies>
 </project>
