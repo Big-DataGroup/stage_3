@@ -16,24 +16,37 @@ public class GutenbergClient {
     private static final String END_MARKER =
             "*** END OF THE PROJECT GUTENBERG EBOOK";
 
+    private static final String DEFAULT_BASE_URL = "https://www.gutenberg.org";
+
     private final HttpClient httpClient;
+    private final String baseUrl;
 
     public GutenbergClient() {
+        this(DEFAULT_BASE_URL);
+    }
+
+    /** @param baseUrl Gutenberg or a local mirror with the same paths */
+    public GutenbergClient(String baseUrl) {
         this(HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .connectTimeout(Duration.ofSeconds(15))
-                .build());
+                .build(), baseUrl);
     }
 
     GutenbergClient(HttpClient httpClient) {
+        this(httpClient, DEFAULT_BASE_URL);
+    }
+
+    private GutenbergClient(HttpClient httpClient, String baseUrl) {
         this.httpClient = httpClient;
+        this.baseUrl = baseUrl;
     }
 
     public BookText download(int bookId)
             throws IOException, InterruptedException,
             BookNotFoundException, GutenbergRequestException {
 
-        String url = "https://www.gutenberg.org/cache/epub/"
+        String url = baseUrl + "/cache/epub/"
                 + bookId + "/pg" + bookId + ".txt";
 
         HttpRequest request = HttpRequest.newBuilder()

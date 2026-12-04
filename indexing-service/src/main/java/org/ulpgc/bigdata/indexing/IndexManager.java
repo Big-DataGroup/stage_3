@@ -10,12 +10,8 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,7 +43,7 @@ public class IndexManager {
         Set<String> tokens = tokenizer.tokenize(rawContent);
         index.addDocument(bookId, tokens);
         termsByBook.put(bookId, new HashSet<>(tokens));
-        documents.put(bookId, parseMetadata(bookId, rawContent));
+        documents.put(bookId, MetadataParser.parse(bookId, rawContent));
         lastUpdate = System.currentTimeMillis();
         save();
     }
@@ -67,20 +63,8 @@ public class IndexManager {
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("Query cannot be empty");
         }
-        int safeOffset = Math.max(offset, 0);
-        int safeLimit = Math.min(Math.max(limit, 1), 100);
-        List<BookDocument> matches = new ArrayList<>();
-        for (Integer bookId : index.search(query)) {
-            BookDocument document = documents.get(bookId);
-            if (document != null && document.matches(author, language, year)) {
-                matches.add(document);
-            }
-        }
-        matches.sort(Comparator.comparingInt(BookDocument::bookId));
-        int from = Math.min(safeOffset, matches.size());
-        int to = Math.min(from + safeLimit, matches.size());
-        return new SearchResult(query, new SearchResult.Filters(author, language, year),
-                matches.size(), safeOffset, safeLimit, matches.subList(from, to));
+        return QueryEngine.search(index.search(query), documents,
+                query, author, language, year, offset, limit);
     }
 
     public synchronized Map<String, Object> status() {
@@ -93,35 +77,6 @@ public class IndexManager {
 
     public InvertedIndex getIndex() {
         return index;
-    }
-
-    private BookDocument parseMetadata(int bookId, String content) {
-        String title = headerValue(content, "Title");
-        String author = headerValue(content, "Author");
-        String language = headerValue(content, "Language");
-        Integer year = null;
-        String date = headerValue(content, "Release Date");
-        if (date != null) {
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("(1[5-9]\\d{2}|20\\d{2})").matcher(date);
-            if (matcher.find()) {
-                year = Integer.valueOf(matcher.group(1));
-            }
-        }
-        return new BookDocument(bookId,
-                title == null ? "Book " + bookId : title,
-                author == null ? "" : author,
-                language == null ? "" : language,
-                year);
-    }
-
-    private String headerValue(String content, String name) {
-        for (String line : content.split("\\R")) {
-            if (line.toLowerCase(Locale.ROOT).startsWith(name.toLowerCase(Locale.ROOT) + ":")) {
-                return line.substring(name.length() + 1).trim();
-            }
-        }
-        return null;
     }
 
     private void removeBook(int bookId) {

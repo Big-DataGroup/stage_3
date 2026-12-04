@@ -36,4 +36,10 @@ nginx.exe
 # Archivos del sistema operativo
 .DS_Store
 Thumbs.db
+
+# Datos y logs de ejecucion
+data/
+results/
+evidence/
+dependency-reduced-pom.xml
 desktop.ini

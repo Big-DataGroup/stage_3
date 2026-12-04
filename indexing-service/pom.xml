@@ -20,6 +20,12 @@
 
         <dependency>
             <groupId>org.ulpgc.bigdata</groupId>
+            <artifactId>cluster-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.ulpgc.bigdata</groupId>
             <artifactId>common</artifactId>
             <version>1.0.0</version>
         </dependency>
