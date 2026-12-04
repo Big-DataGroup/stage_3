@@ -1,0 +1,32 @@
+worker_processes 1;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    upstream search_backends {
+        {{ range service "search-service" }}
+        server {{ .Address }}:{{ .Port }};
+        {{ else }}
+        server 127.0.0.1:65535 down;
+        {{ end }}
+    }
+
+    server {
+        listen 8080;
+
+        # Ruta pública documentada (API Gateway)
+        location /api/search {
+            proxy_pass http://search_backends/internal/search;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_next_upstream error timeout http_502 http_503;
+        }
+
+        # Bloqueo explícito de endpoints internos y de salud
+        location /internal/ {
+            return 403;
+        }
+    }
+}
