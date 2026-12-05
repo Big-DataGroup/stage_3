@@ -38,8 +38,8 @@ nginx.exe
 Thumbs.db
 
 # Datos y logs de ejecucion
-data/
-results/
-evidence/
+/data/
+/results/
+/evidence/
 dependency-reduced-pom.xml
 desktop.ini
