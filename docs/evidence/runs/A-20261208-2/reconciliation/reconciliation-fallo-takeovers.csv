@@ -1,0 +1,3 @@
+book_id,task_type,expired_task,from_worker,from_host,new_task,to_worker,to_host,expired_at_ms,reclaimed_at_ms,delay_ms,same_worker,final_state
+1029,INGEST,ingest-1029-1,niamarttel-8082,niamarttel,ingest-1029-2,niamarttel-8081,niamarttel,1796732704766,1796732704783,17,False,PUBLISHED
+1031,INGEST,ingest-1031-1,niamarttel-8082,niamarttel,ingest-1031-2,niamarttel-8081,niamarttel,1796732704776,1796732704828,52,False,PUBLISHED

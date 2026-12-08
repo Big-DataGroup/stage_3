@@ -1,0 +1,42 @@
+{
+  "label": "before",
+  "taken_at_ms": 1796732681258,
+  "coordinator": {
+    "url": "http://localhost:7000",
+    "reachable": true,
+    "inventory": {
+      "taken_at_ms": 1796732681309,
+      "verified": true,
+      "books": []
+    },
+    "error": null
+  },
+  "workers": [
+    {
+      "url": "http://localhost:8081",
+      "reachable": true,
+      "error": null,
+      "status": {
+        "design": "A",
+        "ready": false,
+        "reason": "No index version published yet",
+        "version": 0,
+        "documents": {}
+      },
+      "ready": false
+    },
+    {
+      "url": "http://localhost:8082",
+      "reachable": true,
+      "error": null,
+      "status": {
+        "design": "A",
+        "ready": false,
+        "reason": "No index version published yet",
+        "version": 0,
+        "documents": {}
+      },
+      "ready": false
+    }
+  ]
+}
