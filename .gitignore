@@ -1,0 +1,45 @@
+# Maven y Java compilado
+target/
+*.jar
+*.war
+*.ear
+*.class
+hs_err_pid*
+
+# IDEs (IntelliJ IDEA, PyCharm, VS Code)
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Python (scripts de benchmark, mock e integridad)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Configuraciones autogeneradas y datos temporales de ejecución
+deploy/design_a/nginx.conf
+deploy/design_b/nginx.conf
+consul-data/
+local_index/
+*.pid
+*.log
+
+# Binarios locales (por si se copian accidentalmente dentro del proyecto)
+consul.exe
+consul-template.exe
+nginx.exe
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+
+# Datos y logs de ejecucion
+/data/
+/results/
+/evidence/
+dependency-reduced-pom.xml
+desktop.ini

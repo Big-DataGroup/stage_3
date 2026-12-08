@@ -1,0 +1,3 @@
+host,worker_id,process_replicas,pids,threads,ingest_ok,ingest_example,index_ok,index_example,search_ok,search_example
+niamarttel,niamarttel-8081,1,15192,6,286,ingest-1000-1,287,index-1008-1,5,cd4eaa34-b09d-490a-8da0-0498f6743d0f
+niamarttel,niamarttel-8082,1,25116,3,0,,0,,5,2ca97354-98ef-4ffb-abd1-85ce39873c76

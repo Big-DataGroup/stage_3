@@ -1,0 +1,66 @@
+{
+  "run_id": "A-20261208-1",
+  "analysis_type": "retrospective archived logs; not a controlled benchmark",
+  "source_files": 3,
+  "event_count": 3195,
+  "physical_hosts_in_application_logs": [
+    "niamarttel"
+  ],
+  "worker_ids_started": [
+    "niamarttel-8081",
+    "niamarttel-8082"
+  ],
+  "ingestion_and_indexing": [
+    {
+      "task_type": "index",
+      "completed_tasks": 300,
+      "failed_or_expired_events": 0,
+      "measurement_window_seconds": 61.186,
+      "completed_tasks_per_second": 4.903,
+      "task_duration_mean_ms": 33.533,
+      "task_duration_p95_ms": 120,
+      "task_duration_max_ms": 362
+    },
+    {
+      "task_type": "ingest",
+      "completed_tasks": 300,
+      "failed_or_expired_events": 0,
+      "measurement_window_seconds": 62.631,
+      "completed_tasks_per_second": 4.79,
+      "task_duration_mean_ms": 822.377,
+      "task_duration_p95_ms": 868,
+      "task_duration_max_ms": 1069
+    }
+  ],
+  "search": {
+    "request_count": 12,
+    "status_counts": {
+      "200": 12
+    },
+    "application_duration_mean_ms": 1.534,
+    "application_duration_p95_ms": 6.263,
+    "application_duration_max_ms": 6.263,
+    "latency_layer": "worker application event; excludes client, network and gateway time"
+  },
+  "replica_freshness": {
+    "sample_count": 118,
+    "mean_ms": 278.653,
+    "p95_ms": 505.0,
+    "max_ms": 529.0,
+    "source": "index_loaded.since_publish_ms"
+  },
+  "takeover": {
+    "sample_count": 0,
+    "delay_ms": [],
+    "mean_ms": null,
+    "p95_ms": null,
+    "max_ms": null
+  },
+  "host_cpu_ram_network_metrics_available": false,
+  "limitations": [
+    "Archived runs were not paired A/B experiments with controlled corpus, workload and resource budgets.",
+    "Search events are sparse and measure worker application duration, not external client latency or availability.",
+    "CPU, RAM and network metrics are absent unless a separate metrics-*.csv is present.",
+    "A single logged physical host does not establish physical-node scaling or node-failure tolerance."
+  ]
+}

@@ -1,0 +1,33 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>org.ulpgc.bigdata</groupId>
+    <artifactId>stage_3_search_engine</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+
+    <properties>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
+    </properties>
+
+    <modules>
+        <module>cluster-common</module>
+        <module>common</module>
+        <module>control-module</module>
+        <module>ingestion-service</module>
+        <module>indexing-service</module>
+        <module>search-service</module>
+        <module>worker-node</module>
+    </modules>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.hazelcast</groupId>
+            <artifactId>hazelcast</artifactId>
+            <version>5.4.0</version> <!-- Ajustar a la misma versión de Persona 1 -->
+        </dependency>
+    </dependencies>
+</project>

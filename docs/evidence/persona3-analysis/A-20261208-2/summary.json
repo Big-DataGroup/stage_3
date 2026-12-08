@@ -1,0 +1,69 @@
+{
+  "run_id": "A-20261208-2",
+  "analysis_type": "retrospective archived logs; not a controlled benchmark",
+  "source_files": 3,
+  "event_count": 3035,
+  "physical_hosts_in_application_logs": [
+    "niamarttel"
+  ],
+  "worker_ids_started": [
+    "niamarttel-8081",
+    "niamarttel-8082"
+  ],
+  "ingestion_and_indexing": [
+    {
+      "task_type": "index",
+      "completed_tasks": 300,
+      "failed_or_expired_events": 0,
+      "measurement_window_seconds": 286.99,
+      "completed_tasks_per_second": 1.045,
+      "task_duration_mean_ms": 11.717,
+      "task_duration_p95_ms": 18,
+      "task_duration_max_ms": 32
+    },
+    {
+      "task_type": "ingest",
+      "completed_tasks": 300,
+      "failed_or_expired_events": 2,
+      "measurement_window_seconds": 288.55,
+      "completed_tasks_per_second": 1.04,
+      "task_duration_mean_ms": 2012.967,
+      "task_duration_p95_ms": 2019,
+      "task_duration_max_ms": 2075
+    }
+  ],
+  "search": {
+    "request_count": 10,
+    "status_counts": {
+      "200": 10
+    },
+    "application_duration_mean_ms": 1.476,
+    "application_duration_p95_ms": 6.869,
+    "application_duration_max_ms": 6.869,
+    "latency_layer": "worker application event; excludes client, network and gateway time"
+  },
+  "replica_freshness": {
+    "sample_count": 152,
+    "mean_ms": 797.48,
+    "p95_ms": 491.0,
+    "max_ms": 82778.0,
+    "source": "index_loaded.since_publish_ms"
+  },
+  "takeover": {
+    "sample_count": 2,
+    "delay_ms": [
+      17,
+      52
+    ],
+    "mean_ms": 34.5,
+    "p95_ms": 52,
+    "max_ms": 52
+  },
+  "host_cpu_ram_network_metrics_available": false,
+  "limitations": [
+    "Archived runs were not paired A/B experiments with controlled corpus, workload and resource budgets.",
+    "Search events are sparse and measure worker application duration, not external client latency or availability.",
+    "CPU, RAM and network metrics are absent unless a separate metrics-*.csv is present.",
+    "A single logged physical host does not establish physical-node scaling or node-failure tolerance."
+  ]
+}

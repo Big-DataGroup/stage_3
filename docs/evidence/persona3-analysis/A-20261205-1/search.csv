@@ -1,0 +1,3 @@
+ts,request_id,worker_id,status,duration_us,index_version
+2026-12-05T17:13:25.740Z,7ba5bc82-0c4b-4425-9743-61e9f27d0e76,niamarttel-8081,200,8718,1
+2026-12-05T17:13:31.584Z,56eeedea-a660-4106-961b-e3e9b400f6e5,niamarttel-8082,200,6271,1

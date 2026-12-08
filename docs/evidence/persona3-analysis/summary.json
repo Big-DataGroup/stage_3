@@ -1,0 +1,206 @@
+{
+  "analysis_type": "retrospective archived logs; not a controlled benchmark",
+  "runs": [
+    {
+      "run_id": "A-20261205-1",
+      "analysis_type": "retrospective archived logs; not a controlled benchmark",
+      "source_files": 3,
+      "event_count": 116,
+      "physical_hosts_in_application_logs": [
+        "niamarttel"
+      ],
+      "worker_ids_started": [
+        "niamarttel-8081",
+        "niamarttel-8082"
+      ],
+      "ingestion_and_indexing": [
+        {
+          "task_type": "index",
+          "completed_tasks": 12,
+          "failed_or_expired_events": 0,
+          "measurement_window_seconds": 156.735,
+          "completed_tasks_per_second": 0.077,
+          "task_duration_mean_ms": 50.917,
+          "task_duration_p95_ms": 162,
+          "task_duration_max_ms": 162
+        },
+        {
+          "task_type": "ingest",
+          "completed_tasks": 10,
+          "failed_or_expired_events": 0,
+          "measurement_window_seconds": 156.615,
+          "completed_tasks_per_second": 0.064,
+          "task_duration_mean_ms": 50,
+          "task_duration_p95_ms": 100,
+          "task_duration_max_ms": 100
+        }
+      ],
+      "search": {
+        "request_count": 2,
+        "status_counts": {
+          "200": 2
+        },
+        "application_duration_mean_ms": 7.495,
+        "application_duration_p95_ms": 8.718,
+        "application_duration_max_ms": 8.718,
+        "latency_layer": "worker application event; excludes client, network and gateway time"
+      },
+      "replica_freshness": {
+        "sample_count": 4,
+        "mean_ms": 270.25,
+        "p95_ms": 425.0,
+        "max_ms": 425.0,
+        "source": "index_loaded.since_publish_ms"
+      },
+      "takeover": {
+        "sample_count": 0,
+        "delay_ms": [],
+        "mean_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "host_cpu_ram_network_metrics_available": false,
+      "limitations": [
+        "Archived runs were not paired A/B experiments with controlled corpus, workload and resource budgets.",
+        "Search events are sparse and measure worker application duration, not external client latency or availability.",
+        "CPU, RAM and network metrics are absent unless a separate metrics-*.csv is present.",
+        "A single logged physical host does not establish physical-node scaling or node-failure tolerance."
+      ]
+    },
+    {
+      "run_id": "A-20261208-1",
+      "analysis_type": "retrospective archived logs; not a controlled benchmark",
+      "source_files": 3,
+      "event_count": 3195,
+      "physical_hosts_in_application_logs": [
+        "niamarttel"
+      ],
+      "worker_ids_started": [
+        "niamarttel-8081",
+        "niamarttel-8082"
+      ],
+      "ingestion_and_indexing": [
+        {
+          "task_type": "index",
+          "completed_tasks": 300,
+          "failed_or_expired_events": 0,
+          "measurement_window_seconds": 61.186,
+          "completed_tasks_per_second": 4.903,
+          "task_duration_mean_ms": 33.533,
+          "task_duration_p95_ms": 120,
+          "task_duration_max_ms": 362
+        },
+        {
+          "task_type": "ingest",
+          "completed_tasks": 300,
+          "failed_or_expired_events": 0,
+          "measurement_window_seconds": 62.631,
+          "completed_tasks_per_second": 4.79,
+          "task_duration_mean_ms": 822.377,
+          "task_duration_p95_ms": 868,
+          "task_duration_max_ms": 1069
+        }
+      ],
+      "search": {
+        "request_count": 12,
+        "status_counts": {
+          "200": 12
+        },
+        "application_duration_mean_ms": 1.534,
+        "application_duration_p95_ms": 6.263,
+        "application_duration_max_ms": 6.263,
+        "latency_layer": "worker application event; excludes client, network and gateway time"
+      },
+      "replica_freshness": {
+        "sample_count": 118,
+        "mean_ms": 278.653,
+        "p95_ms": 505.0,
+        "max_ms": 529.0,
+        "source": "index_loaded.since_publish_ms"
+      },
+      "takeover": {
+        "sample_count": 0,
+        "delay_ms": [],
+        "mean_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "host_cpu_ram_network_metrics_available": false,
+      "limitations": [
+        "Archived runs were not paired A/B experiments with controlled corpus, workload and resource budgets.",
+        "Search events are sparse and measure worker application duration, not external client latency or availability.",
+        "CPU, RAM and network metrics are absent unless a separate metrics-*.csv is present.",
+        "A single logged physical host does not establish physical-node scaling or node-failure tolerance."
+      ]
+    },
+    {
+      "run_id": "A-20261208-2",
+      "analysis_type": "retrospective archived logs; not a controlled benchmark",
+      "source_files": 3,
+      "event_count": 3035,
+      "physical_hosts_in_application_logs": [
+        "niamarttel"
+      ],
+      "worker_ids_started": [
+        "niamarttel-8081",
+        "niamarttel-8082"
+      ],
+      "ingestion_and_indexing": [
+        {
+          "task_type": "index",
+          "completed_tasks": 300,
+          "failed_or_expired_events": 0,
+          "measurement_window_seconds": 286.99,
+          "completed_tasks_per_second": 1.045,
+          "task_duration_mean_ms": 11.717,
+          "task_duration_p95_ms": 18,
+          "task_duration_max_ms": 32
+        },
+        {
+          "task_type": "ingest",
+          "completed_tasks": 300,
+          "failed_or_expired_events": 2,
+          "measurement_window_seconds": 288.55,
+          "completed_tasks_per_second": 1.04,
+          "task_duration_mean_ms": 2012.967,
+          "task_duration_p95_ms": 2019,
+          "task_duration_max_ms": 2075
+        }
+      ],
+      "search": {
+        "request_count": 10,
+        "status_counts": {
+          "200": 10
+        },
+        "application_duration_mean_ms": 1.476,
+        "application_duration_p95_ms": 6.869,
+        "application_duration_max_ms": 6.869,
+        "latency_layer": "worker application event; excludes client, network and gateway time"
+      },
+      "replica_freshness": {
+        "sample_count": 152,
+        "mean_ms": 797.48,
+        "p95_ms": 491.0,
+        "max_ms": 82778.0,
+        "source": "index_loaded.since_publish_ms"
+      },
+      "takeover": {
+        "sample_count": 2,
+        "delay_ms": [
+          17,
+          52
+        ],
+        "mean_ms": 34.5,
+        "p95_ms": 52,
+        "max_ms": 52
+      },
+      "host_cpu_ram_network_metrics_available": false,
+      "limitations": [
+        "Archived runs were not paired A/B experiments with controlled corpus, workload and resource budgets.",
+        "Search events are sparse and measure worker application duration, not external client latency or availability.",
+        "CPU, RAM and network metrics are absent unless a separate metrics-*.csv is present.",
+        "A single logged physical host does not establish physical-node scaling or node-failure tolerance."
+      ]
+    }
+  ]
+}
