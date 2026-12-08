@@ -1,0 +1,2 @@
+ts_utc,ts_ms,fault_type,target_port,pid,host,note
+2026-12-08T12:24:58.2180157+00:00,1796732698218,kill_process_forced,8082,2628,NIAMARTTEL,"kill forzado durante la ingesta"
