@@ -3,6 +3,7 @@ package org.ulpgc.bigdata.search;
 import com.google.gson.Gson;
 import com.hazelcast.map.IMap;
 import io.javalin.Javalin;
+import io.javalin.http.Context;
 import io.javalin.json.JavalinGson;
 import org.ulpgc.bigdata.discovery.ConsulServiceRegistry;
 import org.ulpgc.bigdata.hazelcast.HazelcastClusterManager;
@@ -25,8 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class DesignBSearchNode {
 
     public static void main(String[] args) throws Exception {
-        int port = Integer.parseInt(System.getenv().getOrDefault(
-                "SEARCH_PORT", args.length > 0 ? args[0] : "8081"));
+        int port = resolvePort(args);
         String nodeId = System.getenv().getOrDefault(
                 "NODE_ID", "search-node-" + port + "-" + UUID.randomUUID().toString().substring(0, 4));
         String consulUrl = System.getenv().getOrDefault("CONSUL_URL", "http://127.0.0.1:8500");
@@ -48,7 +48,6 @@ public class DesignBSearchNode {
             config.jsonMapper(new JavalinGson(gson, true));
         });
 
-        // 1. Readiness check para Consul
         app.get("/internal/health/ready", ctx -> {
             boolean hzRunning = clusterManager.getInstance().getLifecycleService().isRunning();
             if (hzRunning && manualReady.get()) {
@@ -58,114 +57,24 @@ public class DesignBSearchNode {
             }
         });
 
-        // 2. Endpoint para simular perdida/recuperacion de readiness
         app.get("/internal/toggle-ready", ctx -> {
             boolean current = !manualReady.get();
             manualReady.set(current);
             ctx.status(200).result(current ? "READY (200)" : "NOT_READY (503)");
         });
 
-        // 3. Busqueda distribuida sobre Posting y DocumentMetadata con filtros y paginacion
-        app.get("/internal/search", ctx -> {
-            if (!manualReady.get()) {
-                ctx.status(503).json(Map.of("error", "Node not ready to serve index"));
-                return;
-            }
+        app.get("/api/search", ctx -> handleSearch(ctx, manualReady, inspector, invertedIndex, docMetadata, nodeId, port));
+        app.get("/internal/search", ctx -> handleSearch(ctx, manualReady, inspector, invertedIndex, docMetadata, nodeId, port));
 
-            String rawQuery = ctx.queryParam("q");
-            String authorFilter = ctx.queryParam("author");
-            String languageFilter = ctx.queryParam("language");
-            Integer yearFilter = parseInteger(ctx.queryParam("year"));
-            Integer offsetParam = parseInteger(ctx.queryParam("offset"));
-            Integer limitParam = parseInteger(ctx.queryParam("limit"));
-
-            if (rawQuery == null || rawQuery.isBlank()
-                    || (ctx.queryParam("year") != null && yearFilter == null)
-                    || (ctx.queryParam("offset") != null && offsetParam == null)
-                    || (ctx.queryParam("limit") != null && limitParam == null)
-                    || (offsetParam != null && offsetParam < 0)
-                    || (limitParam != null && (limitParam < 1 || limitParam > 100))) {
-                ctx.status(400).json(Map.of("error", "Invalid search parameters"));
-                return;
-            }
-
-            int offset = offsetParam == null ? 0 : offsetParam;
-            int limit = limitParam == null ? 20 : limitParam;
-
-            List<String> terms = Arrays.stream(rawQuery.trim().toLowerCase(Locale.ROOT).split("\\s+"))
-                    .filter(t -> !t.isBlank())
-                    .distinct()
-                    .toList();
-
-            // Acumular frecuencia por documento en todos los terminos consultados
-            Map<String, Integer> scoreByDoc = new HashMap<>();
-            List partitionsConsulted = new ArrayList<>();
-
-            for (String term : terms) {
-                partitionsConsulted.add(inspector.inspectTermPlacement(term));
-                List<Posting> postings = invertedIndex.getOrDefault(term, Collections.emptyList());
-                for (Posting posting : postings) {
-                    scoreByDoc.merge(posting.getDocumentId(), posting.getTermFrequency(), Integer::sum);
-                }
-            }
-
-            // Aplicar filtros de metadatos (author, language, year) y ordenar por puntuacion
-            List matchedDocs = new ArrayList<>();
-            for (Map.Entry<String, Integer> entry : scoreByDoc.entrySet()) {
-                String docId = entry.getKey();
-                DocumentMetadata meta = docMetadata.get(docId);
-
-                if (!matchesFilters(meta, authorFilter, languageFilter, yearFilter)) {
-                    continue;
-                }
-
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("documentId", docId);
-                item.put("score", entry.getValue());
-                if (meta != null) {
-                    item.put("title", meta.getTitle());
-                    item.put("author", meta.getAuthor());
-                    item.put("language", meta.getLanguage());
-                    item.put("year", meta.getYear());
-                    item.put("wordCount", meta.getWordCount());
-                }
-                matchedDocs.add(item);
-            }
-
-            matchedDocs.sort(Comparator.comparingInt((Map<String, Object> d) -> (int) d.get("score")).reversed()
-                    .thenComparing(d -> (String) d.get("documentId")));
-
-            int total = matchedDocs.size();
-            int fromIndex = Math.min(offset, total);
-            int toIndex = Math.min(offset + limit, total);
-            List paginatedResults = matchedDocs.subList(fromIndex, toIndex);
-
-            Map<String, Object> response = new LinkedHashMap<>();
-            response.put("query", rawQuery.trim());
-            response.put("terms", terms);
-            response.put("total", total);
-            response.put("offset", offset);
-            response.put("limit", limit);
-            response.put("served_by", nodeId);
-            response.put("port", port);
-            response.put("cluster_members", inspector.getActiveMemberCount());
-            response.put("partitions_consulted", partitionsConsulted);
-            response.put("results", paginatedResults);
-
-            ctx.header("X-Backend-Node", nodeId + ":" + port);
-            ctx.json(response);
-        });
-
-        // 4. Inspeccion de topologia y estado del cluster en RAM
         app.get("/internal/cluster/status", ctx -> {
             String term = ctx.queryParamAsClass("term", String.class).getOrDefault("bigdata");
-            Map<String, Object> status = new LinkedHashMap<>();
-            status.put("nodeId", nodeId);
+            var status = new LinkedHashMap<>();
+            status.put("node_id", nodeId);
             status.put("port", port);
-            status.put("activeMembers", inspector.getActiveMemberCount());
-            status.put("indexedTermsCount", invertedIndex.size());
-            status.put("indexedDocsCount", docMetadata.size());
-            status.put("sampleTermPlacement", inspector.inspectTermPlacement(term));
+            status.put("active_members", inspector.getActiveMemberCount());
+            status.put("indexed_terms_count", invertedIndex.size());
+            status.put("indexed_docs_count", docMetadata.size());
+            status.put("sample_term_placement", inspector.inspectTermPlacement(term));
             ctx.json(status);
         });
 
@@ -181,6 +90,110 @@ public class DesignBSearchNode {
                 List.of("design-b", "worker", "hazelcast")
         );
         registry.register();
+    }
+
+    private static void handleSearch(Context ctx,
+                                     AtomicBoolean manualReady,
+                                     PartitionTopologyInspector inspector,
+                                     IMap<String, List<Posting>> invertedIndex,
+                                     IMap<String, DocumentMetadata> docMetadata,
+                                     String nodeId,
+                                     int port) {
+        if (!manualReady.get()) {
+            ctx.status(503).json(Map.of("error", "Node not ready to serve index"));
+            return;
+        }
+
+        String rawQuery = ctx.queryParam("q");
+        String authorFilter = ctx.queryParam("author");
+        String languageFilter = ctx.queryParam("language");
+        Integer yearFilter = parseInteger(ctx.queryParam("year"));
+        Integer offsetParam = parseInteger(ctx.queryParam("offset"));
+        Integer limitParam = parseInteger(ctx.queryParam("limit"));
+
+        if (rawQuery == null || rawQuery.isBlank()
+                || (ctx.queryParam("year") != null && yearFilter == null)
+                || (ctx.queryParam("offset") != null && offsetParam == null)
+                || (ctx.queryParam("limit") != null && limitParam == null)
+                || (offsetParam != null && offsetParam < 0)
+                || (limitParam != null && (limitParam < 1 || limitParam > 100))) {
+            ctx.status(400).json(Map.of("error", "Invalid search parameters"));
+            return;
+        }
+
+        int offset = offsetParam == null ? 0 : offsetParam;
+        int limit = limitParam == null ? 20 : limitParam;
+
+        List<String> terms = Arrays.stream(rawQuery.trim().toLowerCase(Locale.ROOT).split("\\s+"))
+                .filter(t -> !t.isBlank())
+                .distinct()
+                .toList();
+
+        Map<String, Integer> scoreByDoc = new HashMap<>();
+        var partitionsConsulted = new ArrayList<>();
+
+        for (String term : terms) {
+            partitionsConsulted.add(inspector.inspectTermPlacement(term));
+            List<Posting> postings = invertedIndex.getOrDefault(term, Collections.emptyList());
+            for (Posting posting : postings) {
+                scoreByDoc.merge(posting.getDocumentId(), posting.getTermFrequency(), Integer::sum);
+            }
+        }
+
+        var matchedDocs = new ArrayList<SearchResultItem>();
+        for (Map.Entry<String, Integer> entry : scoreByDoc.entrySet()) {
+            String docId = entry.getKey();
+            DocumentMetadata meta = docMetadata.get(docId);
+
+            if (!matchesFilters(meta, authorFilter, languageFilter, yearFilter)) {
+                continue;
+            }
+
+            matchedDocs.add(new SearchResultItem(docId, entry.getValue(), meta));
+        }
+
+        matchedDocs.sort(Comparator.comparingInt(SearchResultItem::score).reversed()
+                .thenComparing(SearchResultItem::document_id));
+
+        int total = matchedDocs.size();
+        int fromIndex = Math.min(offset, total);
+        int toIndex = Math.min(offset + limit, total);
+        var paginatedResults = matchedDocs.subList(fromIndex, toIndex);
+
+        var response = new LinkedHashMap<>();
+        response.put("query", rawQuery.trim());
+        response.put("terms", terms);
+        response.put("total", total);
+        response.put("offset", offset);
+        response.put("limit", limit);
+        response.put("served_by", nodeId);
+        response.put("port", port);
+        response.put("cluster_members", inspector.getActiveMemberCount());
+        response.put("partitions_consulted", partitionsConsulted);
+        response.put("results", paginatedResults);
+
+        ctx.header("X-Backend-Node", "127.0.0.1:" + port);
+        ctx.header("X-Node-Id", nodeId);
+        ctx.json(response);
+    }
+
+    private static int resolvePort(String[] args) {
+        for (String arg : args) {
+            if (arg.startsWith("--port=")) {
+                return Integer.parseInt(arg.substring("--port=".length()));
+            }
+        }
+        String envPort = System.getenv("SE_PORT");
+        if (envPort == null || envPort.isBlank()) {
+            envPort = System.getenv("SEARCH_PORT");
+        }
+        if (envPort != null && !envPort.isBlank()) {
+            return Integer.parseInt(envPort.trim());
+        }
+        if (args.length > 0 && !args[0].startsWith("--")) {
+            return Integer.parseInt(args[0]);
+        }
+        return 8081;
     }
 
     private static boolean matchesFilters(DocumentMetadata meta, String author, String language, Integer year) {
@@ -228,5 +241,27 @@ public class DesignBSearchNode {
         invertedIndex.putIfAbsent("hazelcast", List.of(
                 new Posting("doc_2", 12, List.of(2, 14, 28, 45))
         ));
+    }
+
+    private record SearchResultItem(
+            String document_id,
+            int score,
+            String title,
+            String author,
+            String language,
+            Integer year,
+            Integer word_count
+    ) {
+        SearchResultItem(String documentId, int score, DocumentMetadata meta) {
+            this(
+                    documentId,
+                    score,
+                    meta != null ? meta.getTitle() : null,
+                    meta != null ? meta.getAuthor() : null,
+                    meta != null ? meta.getLanguage() : null,
+                    meta != null ? meta.getYear() : null,
+                    meta != null ? meta.getWordCount() : null
+            );
+        }
     }
 }
