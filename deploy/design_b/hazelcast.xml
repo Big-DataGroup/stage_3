@@ -22,6 +22,8 @@
         </join>
     </network>
 
+    <!-- La copia de respaldo tolera la caída de un nodo. Si cae todo el clúster,
+         el índice se reconstruye desde el snapshot del coordinador antes de quedar listo. -->
     <!-- Mapa distribuido para el Índice Invertido (término -> lista de postings) -->
     <map name="distributed-inverted-index">
         <!-- 1 copia de respaldo síncrona en otro nodo físico: soporta caída de 1 nodo sin perder datos -->

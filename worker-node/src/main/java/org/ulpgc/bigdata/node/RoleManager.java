@@ -43,7 +43,7 @@ class RoleManager {
         if ("B".equals(config.design())) {
             String hzConfigPath = System.getenv().getOrDefault("HAZELCAST_CONFIG", "deploy/design_b/hazelcast.xml");
             this.hazelcastCluster = new HazelcastClusterManager(hzConfigPath);
-            this.search = new DistributedIndexBackend(config, hazelcastCluster, events);
+            this.search = new DistributedIndexBackend(config, coordinator, hazelcastCluster, events);
         } else {
             this.hazelcastCluster = null;
             this.search = new LocalIndexReplica(

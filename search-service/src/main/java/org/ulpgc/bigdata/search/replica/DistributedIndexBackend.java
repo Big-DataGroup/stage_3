@@ -1,8 +1,13 @@
 package org.ulpgc.bigdata.search.replica;
 
 import com.hazelcast.map.IMap;
+import org.ulpgc.bigdata.cluster.CoordinatorClient;
 import org.ulpgc.bigdata.cluster.EventLog;
+import org.ulpgc.bigdata.cluster.IndexManifest;
+import org.ulpgc.bigdata.cluster.IndexSegment;
+import org.ulpgc.bigdata.cluster.IndexSnapshot;
 import org.ulpgc.bigdata.cluster.NodeConfig;
+import org.ulpgc.bigdata.cluster.Storage;
 import org.ulpgc.bigdata.discovery.ConsulServiceRegistry;
 import org.ulpgc.bigdata.hazelcast.HazelcastClusterManager;
 import org.ulpgc.bigdata.hazelcast.PartitionTopologyInspector;
@@ -12,12 +17,15 @@ import org.ulpgc.bigdata.indexing.SearchResult;
 import org.ulpgc.bigdata.model.DocumentMetadata;
 import org.ulpgc.bigdata.model.Posting;
 
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -25,6 +33,7 @@ import java.util.TreeMap;
 public class DistributedIndexBackend implements SearchBackend {
 
     private final NodeConfig config;
+    private final CoordinatorClient coordinator;
     private final HazelcastClusterManager clusterManager;
     private final PartitionTopologyInspector inspector;
     private final IMap<String, List<Posting>> invertedIndex;
@@ -32,12 +41,18 @@ public class DistributedIndexBackend implements SearchBackend {
     private final EventLog events;
 
     private volatile boolean running;
+    private volatile boolean recovered;
+    private volatile String recoveryReason = "No index restored yet";
+    private Thread recoveryThread;
+    private String lastRecoveryProblem;
     private ConsulServiceRegistry consulRegistry;
 
     public DistributedIndexBackend(NodeConfig config,
+                                   CoordinatorClient coordinator,
                                    HazelcastClusterManager clusterManager,
                                    EventLog events) {
         this.config = config;
+        this.coordinator = coordinator;
         this.clusterManager = clusterManager;
         this.inspector = new PartitionTopologyInspector(clusterManager.getInstance());
         this.invertedIndex = clusterManager.getTypedInvertedIndexMap();
@@ -51,9 +66,108 @@ public class DistributedIndexBackend implements SearchBackend {
             return;
         }
         running = true;
+        recovered = !docMetadata.isEmpty();
+        recoveryReason = recovered ? "Up to date" : "No index restored yet";
+        if (!recovered) {
+            recoveryThread = new Thread(this::restoreUntilAvailable, "distributed-index-restore");
+            recoveryThread.setDaemon(true);
+            recoveryThread.start();
+        }
         registerInConsulIfConfigured();
         events.log("distributed_search_started",
                 "cluster_members", inspector.getActiveMemberCount());
+    }
+
+    private void restoreUntilAvailable() {
+        while (running && !recovered) {
+            try {
+                Optional<IndexManifest> latest = coordinator.latestManifest();
+                if (latest.isPresent()) {
+                    IndexManifest manifest = latest.get();
+                    if (containsManifestDocuments(manifest)) {
+                        recovered = true;
+                        recoveryReason = "Up to date";
+                        return;
+                    }
+                    restore(manifest, coordinator.snapshot(manifest.version()));
+                    return;
+                }
+                recoveryReason = "No index version published yet";
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (IOException | RuntimeException e) {
+                recoveryReason = "Could not restore distributed index";
+                logRecoveryProblem(e);
+            }
+            try {
+                Thread.sleep(config.syncMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    private void restore(IndexManifest manifest, byte[] snapshotBytes) throws IOException {
+        if (!Storage.sha256(snapshotBytes).equals(manifest.snapshotSha256())) {
+            throw new IOException("Snapshot checksum mismatch for version " + manifest.version());
+        }
+        IndexSnapshot snapshot = IndexSnapshot.decode(snapshotBytes);
+        if (snapshot.version() != manifest.version()) {
+            throw new IOException("Snapshot version does not match manifest " + manifest.version());
+        }
+
+        Set<Integer> restoredBookIds = new LinkedHashSet<>();
+        Map<String, DocumentMetadata> restoredMetadata = new LinkedHashMap<>();
+        Map<String, List<Posting>> restoredIndex = new LinkedHashMap<>();
+        for (IndexSegment segment : snapshot.segments()) {
+            if (!restoredBookIds.add(segment.bookId())) {
+                throw new IOException("Duplicate document in snapshot: " + segment.bookId());
+            }
+            String documentId = String.valueOf(segment.bookId());
+            restoredMetadata.put(documentId, new DocumentMetadata(
+                    documentId, segment.title(), segment.author(), segment.language(),
+                    segment.year(), segment.terms().size()));
+            for (String term : segment.terms()) {
+                restoredIndex.computeIfAbsent(term, ignored -> new ArrayList<>())
+                        .add(new Posting(documentId, 1, List.of()));
+            }
+        }
+        if (!restoredBookIds.equals(manifest.documents().keySet())) {
+            throw new IOException("Snapshot documents do not match manifest " + manifest.version());
+        }
+
+        invertedIndex.putAll(restoredIndex);
+        docMetadata.putAll(restoredMetadata);
+        if (!containsManifestDocuments(manifest)) {
+            throw new IOException("Not all snapshot documents were restored");
+        }
+        recovered = true;
+        recoveryReason = "Up to date";
+        lastRecoveryProblem = null;
+        events.log("distributed_index_restored",
+                "version", manifest.version(),
+                "documents", restoredMetadata.size(),
+                "terms", restoredIndex.size(),
+                "snapshot_sha256", manifest.snapshotSha256());
+    }
+
+    private boolean containsManifestDocuments(IndexManifest manifest) {
+        for (Integer bookId : manifest.documents().keySet()) {
+            if (!docMetadata.containsKey(String.valueOf(bookId))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void logRecoveryProblem(Exception error) {
+        String problem = error.getClass().getName() + ": " + error.getMessage();
+        if (!problem.equals(lastRecoveryProblem)) {
+            lastRecoveryProblem = problem;
+            events.log("distributed_index_restore_failed", "detail", problem);
+        }
     }
 
     private void registerInConsulIfConfigured() {
@@ -84,6 +198,7 @@ public class DistributedIndexBackend implements SearchBackend {
     public boolean isReady() {
         return running
                 && clusterManager.getInstance().getLifecycleService().isRunning()
+                && recovered
                 && !docMetadata.isEmpty();
     }
 
@@ -94,6 +209,9 @@ public class DistributedIndexBackend implements SearchBackend {
         }
         if (!clusterManager.getInstance().getLifecycleService().isRunning()) {
             return "Hazelcast member is not running";
+        }
+        if (!recovered) {
+            return recoveryReason;
         }
         if (docMetadata.isEmpty()) {
             return "No documents indexed in distributed cluster yet";
@@ -178,6 +296,10 @@ public class DistributedIndexBackend implements SearchBackend {
         if (consulRegistry != null) {
             consulRegistry.deregisterQuietly();
             consulRegistry = null;
+        }
+        if (recoveryThread != null) {
+            recoveryThread.interrupt();
+            recoveryThread = null;
         }
         clusterManager.shutdown();
     }
