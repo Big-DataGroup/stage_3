@@ -6,13 +6,18 @@ import org.ulpgc.bigdata.cluster.NodeConfig;
 import org.ulpgc.bigdata.cluster.Role;
 import org.ulpgc.bigdata.cluster.TaskHandler;
 import org.ulpgc.bigdata.cluster.TaskLoop;
+import org.ulpgc.bigdata.hazelcast.HazelcastClusterManager;
+import org.ulpgc.bigdata.indexing.DistributedIndexPublisher;
+import org.ulpgc.bigdata.indexing.IndexPublisher;
 import org.ulpgc.bigdata.indexing.IndexingTaskHandler;
 import org.ulpgc.bigdata.indexing.SegmentUploadPublisher;
 import org.ulpgc.bigdata.ingestion.GutenbergClient;
 import org.ulpgc.bigdata.ingestion.IngestionTaskHandler;
+import org.ulpgc.bigdata.search.replica.DistributedIndexBackend;
 import org.ulpgc.bigdata.search.replica.LocalIndexReplica;
 import org.ulpgc.bigdata.search.replica.SearchBackend;
 
+import java.io.FileNotFoundException;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -26,17 +31,24 @@ class RoleManager {
     private final NodeConfig config;
     private final EventLog events;
     private final CoordinatorClient coordinator;
+    private final HazelcastClusterManager hazelcastCluster;
     private final SearchBackend search;
     private final Map<Role, List<TaskLoop>> loops = new EnumMap<>(Role.class);
     private final Set<Role> active = EnumSet.noneOf(Role.class);
 
-    RoleManager(NodeConfig config, EventLog events, CoordinatorClient coordinator) {
+    RoleManager(NodeConfig config, EventLog events, CoordinatorClient coordinator) throws FileNotFoundException {
         this.config = config;
         this.events = events;
         this.coordinator = coordinator;
-        // Design B plugs its SearchBackend in here (and its IndexPublisher below).
-        this.search = new LocalIndexReplica(
-                coordinator, config.dataDir(), config.syncMillis(), events);
+        if ("B".equals(config.design())) {
+            String hzConfigPath = System.getenv().getOrDefault("HAZELCAST_CONFIG", "deploy/design_b/hazelcast.xml");
+            this.hazelcastCluster = new HazelcastClusterManager(hzConfigPath);
+            this.search = new DistributedIndexBackend(config, hazelcastCluster, events);
+        } else {
+            this.hazelcastCluster = null;
+            this.search = new LocalIndexReplica(
+                    coordinator, config.dataDir(), config.syncMillis(), events);
+        }
     }
 
     SearchBackend search() {
@@ -66,8 +78,12 @@ class RoleManager {
         switch (role) {
             case INGEST -> startLoops(role, config.ingestThreads(), new IngestionTaskHandler(
                     new GutenbergClient(config.gutenbergUrl()), coordinator));
-            case INDEX -> startLoops(role, config.indexThreads(), new IndexingTaskHandler(
-                    coordinator, new SegmentUploadPublisher(coordinator)));
+            case INDEX -> {
+                IndexPublisher publisher = "B".equals(config.design())
+                        ? new DistributedIndexPublisher(coordinator, hazelcastCluster)
+                        : new SegmentUploadPublisher(coordinator);
+                startLoops(role, config.indexThreads(), new IndexingTaskHandler(coordinator, publisher));
+            }
             case SEARCH -> search.start();
             default -> throw new IllegalArgumentException("Unsupported role " + role);
         }

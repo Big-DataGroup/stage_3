@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
@@ -27,13 +28,11 @@ class WorkerNode {
     private final Semaphore searchSlots;
     /** Public results keep the Stage 2 JSON format (camelCase). */
     private final Gson resultGson = new Gson();
+    private Javalin app;
 
     private record RoleRequest(String roles) { }
 
     WorkerNode(NodeConfig config) throws IOException {
-        if (!config.design().equals("A")) {
-            throw new IllegalArgumentException("Design B is not implemented in this build yet");
-        }
         this.config = config;
         this.events = new EventLog(config.dataDir(), config.hostname(), config.workerId());
         this.coordinator = new CoordinatorClient(config.coordinatorUrl());
@@ -42,7 +41,7 @@ class WorkerNode {
     }
 
     void start() {
-        Javalin app = Javalin.create(javalin ->
+        this.app = Javalin.create(javalin ->
                 javalin.http.defaultContentType = "application/json");
 
         // Public API: the only route the gateway may expose.
@@ -73,6 +72,13 @@ class WorkerNode {
                 "max_heap_mb", Runtime.getRuntime().maxMemory() / (1024 * 1024),
                 "coordinator", config.coordinatorUrl());
         roles.apply(config.roles());
+    }
+
+    void close() {
+        roles.apply(Set.of());
+        if (app != null) {
+            app.stop();
+        }
     }
 
     private void search(Context ctx) throws InterruptedException {
