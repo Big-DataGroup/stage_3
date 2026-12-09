@@ -170,6 +170,18 @@ public class DistributedIndexBackend implements SearchBackend {
         }
     }
 
+    private static String resolveAdvertiseIp() {
+        String configuredIp = System.getenv("SE_ADVERTISE_IP");
+        if (configuredIp != null && !configuredIp.isBlank()) {
+            return configuredIp.trim();
+        }
+        try {
+            return java.net.InetAddress.getLocalHost().getHostAddress();
+        } catch (Exception e) {
+            return "127.0.0.1";
+        }
+    }
+
     private void registerInConsulIfConfigured() {
         String consulHost = config.consulHost();
         if (consulHost == null || consulHost.isBlank()) {
@@ -183,7 +195,7 @@ public class DistributedIndexBackend implements SearchBackend {
                     consulUrl,
                     "search-service",
                     config.workerId(),
-                    "127.0.0.1",
+                    "resolveAdvertiseIp()",
                     config.port(),
                     "/internal/health/ready",
                     List.of("design-b", "worker", "hazelcast")

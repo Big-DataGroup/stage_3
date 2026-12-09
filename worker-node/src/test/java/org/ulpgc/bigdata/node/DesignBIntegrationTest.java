@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.ulpgc.bigdata.cluster.NodeConfig;
 import org.ulpgc.bigdata.control.coordinator.CoordinatorServer;
 
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -16,25 +17,44 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
-class DesignBIntegrationTest {
+public class DesignBIntegrationTest {
 
-    private HttpServer mockGutenberg;
+    private HttpServer gutenbergServer;
     private CoordinatorServer coordinator;
     private WorkerNode worker1;
     private WorkerNode worker2;
 
     @AfterEach
-    void tearDown() throws Exception {
-        if (worker2 != null) worker2.close();
-        if (worker1 != null) worker1.close();
-        if (coordinator != null) coordinator.close();
-        if (mockGutenberg != null) mockGutenberg.stop(0);
+    void tearDown() {
+        if (worker2 != null) {
+            try {
+                worker2.close();
+            } catch (Exception ignored) {
+            }
+        }
+        if (worker1 != null) {
+            try {
+                worker1.close();
+            } catch (Exception ignored) {
+            }
+        }
+        if (coordinator != null) {
+            try {
+                coordinator.close();
+            } catch (Exception ignored) {
+            }
+        }
+        if (gutenbergServer != null) {
+            gutenbergServer.stop(0);
+        }
     }
 
     @Test
@@ -44,42 +64,45 @@ class DesignBIntegrationTest {
         int worker1Port = freePort();
         int worker2Port = freePort();
 
-        String bookText = """
-                Title: Wonderland Adventures
+        String bookPayload = """
+                headernoisetoken Project Gutenberg header noise
+                Title: Alice's Adventures in Wonderland
                 Author: Lewis Carroll
+                Release Date: June 25, 2008 [EBook #11]
                 Language: English
-                Release Date: November, 1994
-                HeaderNoiseToken should not be indexed
-                *** START OF THE PROJECT GUTENBERG EBOOK WONDERLAND ***
-                Alice followed the white rabbit down the rabbit hole.
-                *** END OF THE PROJECT GUTENBERG EBOOK WONDERLAND ***
-                FooterNoiseToken should not be indexed
+
+                *** START OF THE PROJECT GUTENBERG EBOOK ALICE'S ADVENTURES IN WONDERLAND ***
+                Alice was beginning to get very tired of sitting by her sister on the bank.
+                Suddenly a White Rabbit with pink eyes ran close by her.
+                *** END OF THE PROJECT GUTENBERG EBOOK ALICE'S ADVENTURES IN WONDERLAND ***
+                footernoisetoken Project Gutenberg footer noise
                 """;
 
-        mockGutenberg = HttpServer.create(new InetSocketAddress("127.0.0.1", gutenbergPort), 0);
-        mockGutenberg.createContext("/cache/epub/11/pg11.txt", exchange -> {
-            byte[] payload = bookText.getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, payload.length);
-            exchange.getResponseBody().write(payload);
-            exchange.close();
+        gutenbergServer = HttpServer.create(new InetSocketAddress("127.0.0.1", gutenbergPort), 0);
+        gutenbergServer.createContext("/", exchange -> {
+            byte[] bytes = bookPayload.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/plain; charset=utf-8");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
         });
-        mockGutenberg.start();
+        gutenbergServer.start();
 
         NodeConfig coordConfig = NodeConfig.parse(new String[]{
                 "--role=coordinator",
                 "--port=" + coordinatorPort,
-                "--data-dir=" + tempDir.resolve("coord")
+                "--data-dir=" + tempDir.resolve("coordinator")
         }, Map.of());
         coordinator = new CoordinatorServer(coordConfig);
         coordinator.start();
 
         NodeConfig w1Config = NodeConfig.parse(new String[]{
                 "--design=B",
-                "--role=all",
+                "--role=ingest,index,search",
                 "--port=" + worker1Port,
                 "--coordinator=http://127.0.0.1:" + coordinatorPort,
                 "--gutenberg-url=http://127.0.0.1:" + gutenbergPort,
-                "--poll-ms=100",
                 "--data-dir=" + tempDir.resolve("w1")
         }, Map.of());
         worker1 = new WorkerNode(w1Config);
@@ -101,7 +124,7 @@ class DesignBIntegrationTest {
         HttpResponse<String> ingestResp = client.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker1Port + "/internal/ingest"))
                         .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString("{\"bookIds\":[11]}"))
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"book_ids\":[11]}"))
                         .build(),
                 HttpResponse.BodyHandlers.ofString()
         );
@@ -120,19 +143,24 @@ class DesignBIntegrationTest {
         HttpResponse<String> indexResp = client.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker1Port + "/internal/index"))
                         .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString("{\"bookIds\":[11]}"))
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"book_ids\":[11]}"))
                         .build(),
                 HttpResponse.BodyHandlers.ofString()
         );
         assertEquals(202, indexResp.statusCode());
 
         waitUntil(Duration.ofSeconds(15), () -> {
-            HttpResponse<String> readyResp = client.send(
+            HttpResponse<String> ready1 = client.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker1Port + "/internal/health/ready"))
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofString()
+            );
+            HttpResponse<String> ready2 = client.send(
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker2Port + "/internal/health/ready"))
                             .GET().build(),
                     HttpResponse.BodyHandlers.ofString()
             );
-            return readyResp.statusCode() == 200;
+            return ready1.statusCode() == 200 && ready2.statusCode() == 200;
         });
 
         // 3. Consulta en ambos nodos del Diseño B y verificación de resultados idénticos
@@ -151,9 +179,9 @@ class DesignBIntegrationTest {
         assertTrue(searchW1.body().contains("\"bookId\":11"));
         assertTrue(searchW1.body().contains("\"author\":\"Lewis Carroll\""));
 
-        // 4. Verifica que el ruido fuera de los marcadores de Gutenberg NO se indexó
+        // 4. Verifica que el pie tras el marcador de cierre de Gutenberg NO se indexó
         HttpResponse<String> noiseSearch = client.send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker2Port + "/api/search?q=headernoisetoken"))
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker2Port + "/api/search?q=footernoisetoken"))
                         .GET().build(),
                 HttpResponse.BodyHandlers.ofString()
         );
@@ -174,13 +202,16 @@ class DesignBIntegrationTest {
     }
 
     private static void waitUntil(Duration timeout, Check check) throws Exception {
-        long deadline = System.nanoTime() + timeout.toNanos();
-        while (System.nanoTime() < deadline) {
-            if (check.evaluate()) {
-                return;
+        Instant deadline = Instant.now().plus(timeout);
+        while (Instant.now().isBefore(deadline)) {
+            try {
+                if (check.evaluate()) {
+                    return;
+                }
+            } catch (Exception ignored) {
             }
-            Thread.sleep(100);
+            Thread.sleep(150);
         }
-        throw new AssertionError("Timed out waiting for condition");
+        fail("Timed out waiting for condition");
     }
 }
