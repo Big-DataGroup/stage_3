@@ -26,6 +26,17 @@ public class CoordinatorClient {
         this.baseUrl = baseUrl;
     }
 
+    private record HazelcastMembersResponse(java.util.List<String> members) { }
+
+    public java.util.List<String> registerHazelcastMember(String memberAddress)
+            throws IOException, InterruptedException {
+        HttpResponse<byte[]> response = send(request("/internal/cluster/hazelcast-members")
+                .POST(json(Map.of("member", memberAddress))));
+        expect(response, 200);
+        HazelcastMembersResponse body = Json.GSON.fromJson(text(response), HazelcastMembersResponse.class);
+        return body == null || body.members() == null ? java.util.List.of() : body.members();
+    }
+
     public Optional<Assignment> claim(TaskType type, String workerId, String hostname)
             throws IOException, InterruptedException {
         HttpResponse<byte[]> response = send(request("/internal/tasks/claim")

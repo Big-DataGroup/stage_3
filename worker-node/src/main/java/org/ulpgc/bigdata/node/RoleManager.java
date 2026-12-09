@@ -6,6 +6,7 @@ import org.ulpgc.bigdata.cluster.NodeConfig;
 import org.ulpgc.bigdata.cluster.Role;
 import org.ulpgc.bigdata.cluster.TaskHandler;
 import org.ulpgc.bigdata.cluster.TaskLoop;
+import org.ulpgc.bigdata.discovery.ConsulServiceRegistry;
 import org.ulpgc.bigdata.hazelcast.HazelcastClusterManager;
 import org.ulpgc.bigdata.indexing.DistributedIndexPublisher;
 import org.ulpgc.bigdata.indexing.IndexPublisher;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -31,18 +33,28 @@ class RoleManager {
     private final NodeConfig config;
     private final EventLog events;
     private final CoordinatorClient coordinator;
+    private final String advertisedIp;
     private final HazelcastClusterManager hazelcastCluster;
     private final SearchBackend search;
     private final Map<Role, List<TaskLoop>> loops = new EnumMap<>(Role.class);
     private final Set<Role> active = EnumSet.noneOf(Role.class);
+    private ConsulServiceRegistry consulRegistry;
 
     RoleManager(NodeConfig config, EventLog events, CoordinatorClient coordinator) throws FileNotFoundException {
         this.config = config;
         this.events = events;
         this.coordinator = coordinator;
+        this.advertisedIp = HazelcastClusterManager.detectOutboundAddress(config.coordinatorUrl());
+
         if ("B".equals(config.design())) {
             String hzConfigPath = System.getenv().getOrDefault("HAZELCAST_CONFIG", "deploy/design_b/hazelcast.xml");
-            this.hazelcastCluster = new HazelcastClusterManager(hzConfigPath);
+            List<String> members = List.of(advertisedIp);
+            try {
+                members = coordinator.registerHazelcastMember(advertisedIp);
+            } catch (Exception e) {
+                events.log("hazelcast_discovery_fallback", "ip", advertisedIp, "error", String.valueOf(e));
+            }
+            this.hazelcastCluster = new HazelcastClusterManager(hzConfigPath, advertisedIp, members);
             this.search = new DistributedIndexBackend(config, coordinator, hazelcastCluster, events);
         } else {
             this.hazelcastCluster = null;
@@ -84,7 +96,10 @@ class RoleManager {
                         : new SegmentUploadPublisher(coordinator);
                 startLoops(role, config.indexThreads(), new IndexingTaskHandler(coordinator, publisher));
             }
-            case SEARCH -> search.start();
+            case SEARCH -> {
+                search.start();
+                registerInConsul();
+            }
             default -> throw new IllegalArgumentException("Unsupported role " + role);
         }
         active.add(role);
@@ -102,10 +117,42 @@ class RoleManager {
 
     private void stop(Role role) {
         if (role == Role.SEARCH) {
+            deregisterFromConsul();
             search.close();
         } else {
             loops.remove(role).forEach(TaskLoop::close);
         }
         active.remove(role);
+    }
+
+    private void registerInConsul() {
+        if (config.consulHost().isBlank()) return;
+        String base = config.consulHost().startsWith("http://") || config.consulHost().startsWith("https://")
+                ? config.consulHost()
+                : "http://" + config.consulHost();
+        if (!base.matches("^https?://[^/:]+:\\d+.*")) {
+            base = base + ":8500";
+        }
+        try {
+            consulRegistry = new ConsulServiceRegistry(
+                    base,
+                    "search-service",
+                    config.workerId(),
+                    advertisedIp,
+                    config.port(),
+                    "/internal/health/ready",
+                    List.of("design-" + config.design().toLowerCase(Locale.ROOT)));
+            consulRegistry.register();
+            events.log("consul_registered", "consul", base, "address", advertisedIp, "port", config.port());
+        } catch (Exception e) {
+            events.log("consul_register_failed", "consul", base, "error", String.valueOf(e));
+        }
+    }
+
+    private void deregisterFromConsul() {
+        if (consulRegistry != null) {
+            consulRegistry.deregisterQuietly();
+            consulRegistry = null;
+        }
     }
 }

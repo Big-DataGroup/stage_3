@@ -4,19 +4,14 @@
            xsi:schemaLocation="http://www.hazelcast.com/schema/config
            http://www.hazelcast.com/schema/config/hazelcast-config-5.4.xsd">
 
-    <cluster-name>stage3-inverted-index</cluster-name>
+    <cluster-name>search-cluster-design-b</cluster-name>
 
     <network>
         <port auto-increment="true" port-count="20">5701</port>
         <join>
             <multicast enabled="false"/>
             <tcp-ip enabled="true">
-                <interface>127.0.0.1</interface>
-                <member-list>
-                    <member>127.0.0.1:5701</member>
-                    <member>127.0.0.1:5702</member>
-                    <member>127.0.0.1:5703</member>
-                </member-list>
+                <member>127.0.0.1</member>
             </tcp-ip>
         </join>
     </network>
@@ -25,10 +20,13 @@
         <backup-count>1</backup-count>
         <async-backup-count>0</async-backup-count>
         <read-backup-data>true</read-backup-data>
+        <statistics-enabled>true</statistics-enabled>
     </map>
 
     <map name="distributed-doc-metadata">
         <backup-count>1</backup-count>
+        <async-backup-count>0</async-backup-count>
         <read-backup-data>true</read-backup-data>
+        <statistics-enabled>true</statistics-enabled>
     </map>
 </hazelcast>

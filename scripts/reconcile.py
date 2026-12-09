@@ -142,6 +142,7 @@ def check_snapshot(snapshot):
             findings.append(Finding("UNAVAILABLE", name, f"no responde ({w.get('error')})"))
             continue
         status = w["status"]
+        design = status.get("design", "A")
         version, sha = status.get("version", 0), status.get("snapshot_sha256")
         if not manifest:
             continue
@@ -149,7 +150,7 @@ def check_snapshot(snapshot):
             findings.append(Finding("STALE", name,
                                     f"sirve la version {version}; la ultima publicada es {manifest['version']}"))
         elif version == manifest["version"]:
-            if sha != manifest["snapshot_sha256"]:
+            if design == "A" and sha != manifest["snapshot_sha256"]:
                 findings.append(Finding("DIVERGENCE", name,
                                         f"version {version} con checksum distinto del publicado"))
             docs = {str(k): v for k, v in (status.get("documents") or {}).items()}
@@ -159,7 +160,10 @@ def check_snapshot(snapshot):
             for k in sorted(set(docs) - set(expected), key=int):
                 findings.append(Finding("DIVERGENCE", name, f"contiene el libro {k}, que no esta en la version {version}"))
             for k in sorted(set(docs) & set(expected), key=int):
-                if docs[k] != expected[k]:
+                if design == "B":
+                    if docs[k] != "indexed":
+                        findings.append(Finding("DIVERGENCE", name, f"libro {k} en estado inesperado: {docs[k]}"))
+                elif docs[k] != expected[k]:
                     findings.append(Finding("DIVERGENCE", name, f"libro {k} con checksum distinto"))
         else:
             findings.append(Finding("DIVERGENCE", name,

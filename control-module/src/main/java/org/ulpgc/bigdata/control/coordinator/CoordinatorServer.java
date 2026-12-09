@@ -28,7 +28,8 @@ public class CoordinatorServer implements AutoCloseable {
     private final CoordinatorService service;
     private final ScheduledExecutorService background = Executors.newScheduledThreadPool(1);
     private Javalin app;
-
+    private final java.util.Set<String> hazelcastMembers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private record MemberRegistration(String member) { }
     private record Submission(List<Integer> bookIds) { }
 
     private record Claim(String type, String workerId, String hostname) { }
@@ -102,6 +103,15 @@ public class CoordinatorServer implements AutoCloseable {
 
         app.get("/internal/inventory", ctx -> guard(ctx, () -> json(ctx, 200,
                 service.inventory("true".equals(ctx.queryParam("verify"))))));
+        app.post("/internal/cluster/hazelcast-members", ctx -> guard(ctx, () -> {
+            MemberRegistration reg = body(ctx, MemberRegistration.class);
+            if (reg.member() != null && !reg.member().isBlank()) {
+                hazelcastMembers.add(reg.member().trim());
+            }
+            json(ctx, 200, Map.of("members", List.copyOf(hazelcastMembers)));
+        }));
+        app.get("/internal/cluster/hazelcast-members", ctx ->
+                json(ctx, 200, Map.of("members", List.copyOf(hazelcastMembers))));
         app.get("/internal/events", ctx -> guard(ctx, () ->
                 bytes(ctx, events.readAll(), "application/x-ndjson")));
 
