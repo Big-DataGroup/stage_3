@@ -1,49 +1,51 @@
 # Distributed Inverted Index Search Engine — Stage 3
 
-Motor de búsqueda distribuido y tolerante a fallos sobre libros de **Project Gutenberg**, desarrollado en **Java 21** con **Maven**. El sistema separa el plano de control (Coordinador) del plano de ejecución (Workers con roles dinámicos `ingest`, `index` y `search`) y permite alternar entre dos arquitecturas distribuidas (**Diseño A** y **Diseño B**) desde un único empaquetado ejecutable (`search-cluster.jar`) manteniendo exactamente el mismo contrato de consulta HTTP.
+A fault-tolerant distributed search engine over **Project Gutenberg** books, developed in **Java 17** with **Maven**. The system separates the control plane (Coordinator) from the execution plane (Workers with dynamic roles `ingest`, `index`, and `search`) and allows switching between two distributed architectures (**Design A** and **Design B**) from a single executable package (`search-cluster.jar`) while preserving the exact same HTTP query contract.
 
 ---
 
-## Arquitectura y Módulos del Proyecto
+## Architecture and Project Modules
 
-El repositorio está estructurado como un proyecto Maven multimódulo:
+The repository is structured as a multi-module Maven project:
 
-| Módulo | Responsabilidad |
+| Module | Responsibility |
 | :--- | :--- |
-| `cluster-common` | Configuración de nodos (`NodeConfig`), modelos de tareas (`Assignment`, `TaskType`), segmentos (`IndexSegment`), manifiestos (`IndexManifest`), cliente HTTP del coordinador (`CoordinatorClient`), persistencia atómica (`Storage`) y registro de eventos NDJSON. |
-| `common` | Estructuras base del dominio compartido (`DocumentMetadata`, `Posting`), gestor del clúster embebido de Hazelcast con detección automática de interfaz de red (`HazelcastClusterManager`) y registro dinámico en Consul (`ConsulServiceRegistry`). |
-| `control-module` | Servidor del **Coordinador** (`CoordinatorServer`): gestiona colas de tareas de ingesta e indexación, almacena documentos crudos, recibe segmentos indexados, publica snapshots versionados y coordina el descubrimiento de miembros Hazelcast. |
-| `ingestion-service` | Descarga libros desde Project Gutenberg (`GutenbergClient`), valida los marcadores de inicio/fin de libro, elimina el ruido posterior al pie de Gutenberg conservando la cabecera de metadatos y sube el documento al coordinador (`IngestionTaskHandler`). |
-| `indexing-service` | Extrae metadatos (`MetadataParser`: título, autor, idioma, año), tokeniza el texto (`Tokenizer`), ejecuta la lógica común de consulta y filtrado (`QueryEngine`) e implementa los publicadores de segmentos para ambos diseños. |
-| `search-service` | Implementa los backends de búsqueda y sincronización de estado (`LocalIndexReplica` para el Diseño A y `DistributedIndexBackend` para el Diseño B). |
-| `worker-node` | Punto de entrada unificado (`WorkerNode`), servidor HTTP Javalin, gestión dinámica de roles en caliente (`RoleManager`), integración con Consul y tests de integración completos. |
+| `cluster-common` | Node configuration (`NodeConfig`), task models (`Assignment`, `TaskType`), index segments (`IndexSegment`), manifests (`IndexManifest`), coordinator HTTP client (`CoordinatorClient`), atomic persistence (`Storage`), and NDJSON event logging. |
+| `common` | Shared core domain structures (`DocumentMetadata`, `Posting`), embedded Hazelcast cluster manager with automatic network interface detection (`HazelcastClusterManager`), and dynamic Consul registration (`ConsulServiceRegistry`). |
+| `control-module` | **Coordinator** server (`CoordinatorServer`): manages ingestion and indexing task queues, stores raw documents, receives indexed segments, publishes versioned snapshots, and coordinates Hazelcast member discovery. |
+| `ingestion-service` | Downloads books from Project Gutenberg (`GutenbergClient`), validates start/end book markers, strips trailing Gutenberg boilerplate while preserving metadata headers, and uploads documents to the coordinator (`IngestionTaskHandler`). |
+| `indexing-service` | Extracts metadata (`MetadataParser`: title, author, language, year), tokenizes text (`Tokenizer`), executes common query and filtering logic (`QueryEngine`), and implements segment publishers for both designs. |
+| `search-service` | Implements search backends and state synchronization (`LocalIndexReplica` for Design A and `DistributedIndexBackend` for Design B). |
+| `worker-node` | Unified entry point (`WorkerNode`), Javalin HTTP server, live dynamic role management (`RoleManager`), Consul integration, and end-to-end integration tests. |
+| `benchmarks` | Automated end-to-end benchmarking orchestrator (`run_full_suite.ps1`), concurrent load generator (`benchmark.py`), query workload (`queries.json`), and statistical/visual analysis pipeline (`analyze_results.py`). |
 
-### Comparativa entre Diseño A y Diseño B
+### Comparison Between Design A and Design B
 
-| Característica | Diseño A (`--design=A`) | Diseño B (`--design=B`) |
+| Feature | Design A (`--design=A`) | Design B (`--design=B`) |
 | :--- | :--- | :--- |
-| **Almacenamiento del índice** | Réplica local completa en memoria sincronizada mediante snapshots comprimidos (`.json.gz`) publicados por el Coordinador. | Índice invertido y metadatos particionados en memoria distribuida mediante mapas `IMap` de **Hazelcast** con copias de respaldo entre nodos. |
-| **Descubrimiento de red** | Los workers consultan periódicamente al Coordinador (`--coordinator`) para descargar nuevas versiones. | Cada worker detecta automáticamente su IP de salida hacia `--coordinator` (ignorando interfaces virtuales) y descubre a los demás miembros TCP/IP mediante el Coordinador sin editar XMLs. |
-| **Consistencia** | Eventual por versión (`version` + verificación de integridad SHA-256 del snapshot). | Distribuida en el clúster Hazelcast; cada nodo enruta consultas y lecturas de particiones de forma transparente. |
-| **Tolerancia a fallos y recuperación** | Cada nodo conserva copia local en disco (`current.manifest.json` y `vN.json.gz`) y descarga nuevas versiones al arrancar. | Si cae un worker, Hazelcast promueve las réplicas sin pérdida de datos. Si caen todos los workers, un nodo nuevo reconstruye el índice automáticamente desde el último snapshot del Coordinador. |
-| **Contrato de búsqueda** | `QueryEngine` común: resultados, ordenación por `bookId`, filtros y paginación idénticos al Diseño B. | `QueryEngine` común: resultados, ordenación por `bookId`, filtros y paginación idénticos al Diseño A. |
+| **Index Storage** | Full local in-memory replica synchronized via compressed snapshots (`.json.gz`) published by the Coordinator. | Inverted index and metadata partitioned in distributed memory via **Hazelcast** `IMap` structures with cross-node backups. |
+| **Network Discovery** | Workers periodically poll the Coordinator (`--coordinator`) to fetch new index versions. | Each worker automatically detects its outbound IP toward `--coordinator` (ignoring virtual interfaces) and discovers TCP/IP peers through the Coordinator without editing XML files. |
+| **Consistency** | Eventual per version (`version` + SHA-256 snapshot integrity verification). | Distributed across the Hazelcast cluster; each node transparently routes queries and partition reads. |
+| **Fault Tolerance & Recovery** | Each node keeps a local disk copy (`current.manifest.json` and `vN.json.gz`) and fetches updates on startup. | If a worker fails, Hazelcast promotes backups with zero data loss. If all workers fail, a new node automatically rebuilds the index from the Coordinator's latest snapshot. |
+| **Search Contract** | Shared `QueryEngine`: results, `bookId` sorting, filters, and pagination identical to Design B. | Shared `QueryEngine`: results, `bookId` sorting, filters, and pagination identical to Design A. |
 
 ---
 
-## Requisitos y Compilación
+## Requirements and Build
 
-* **Java JDK 21** o superior.
+* **Java JDK 17** or higher.
 * **Apache Maven 3.9+**.
-* **Python 3.10+** (opcional, únicamente para ejecutar los scripts de reconciliación y archivado de evidencias en `scripts/`, sin dependencias externas).
-* Conexión a Internet para descargar libros reales desde `[https://www.gutenberg.org](https://www.gutenberg.org)` durante las pruebas manuales (los tests automatizados usan un servidor HTTP local simulado).
+* **PowerShell 7+** (Windows) to run the automated Stage 3 benchmark suite (`benchmarks/run_full_suite.ps1`).
+* **Python 3.10+** (`pandas` and `matplotlib` required for `benchmarks/analyze_results.py`; `scripts/reconcile.py` and `scripts/collect_run.py` use only the Python standard library).
+* Internet access to download real books from `https://www.gutenberg.org` during manual runs and benchmarks (automated unit/integration tests use a local mock HTTP server).
 
-Para compilar todos los módulos, ejecutar la batería completa de tests unitarios y de integración, y generar el JAR ejecutable unificado:
+To compile all modules, run the full unit and integration test suite, and build the unified executable JAR:
 
 ```bash
 mvn clean test package
 ```
 
-Al finalizar con `BUILD SUCCESS`, el único artefacto necesario para desplegar cualquier nodo es:
+Once `BUILD SUCCESS` completes, the single artifact required to deploy any node is:
 
 ```text
 worker-node/target/search-cluster.jar
@@ -51,93 +53,148 @@ worker-node/target/search-cluster.jar
 
 ---
 
-## Parámetros de Arranque (`search-cluster.jar`)
+## Startup Parameters (`search-cluster.jar`)
 
-El mismo JAR levanta tanto el Coordinador como cualquier Worker según los argumentos recibidos (o sus variables de entorno equivalentes):
+The same JAR starts either the Coordinator or any Worker depending on the provided CLI flags (or equivalent environment variables):
 
-| Flag CLI | Variable de entorno | Valores / Formato | Descripción |
+| CLI Flag | Environment Variable | Values / Format | Description |
 | :--- | :--- | :--- | :--- |
-| `--role` | `SE_ROLE` | `coordinator` o lista (`ingest,index,search`) | Define si el proceso actúa como Coordinador o como Worker con uno o varios roles activos. |
-| `--design` | `SE_DESIGN` | `A` \| `B` | Selecciona la arquitectura del Worker (`A` = snapshots replicados, `B` = índice particionado en Hazelcast). |
-| `--port` | `SE_PORT` | Puerto TCP (defecto `7000` coord, `8081` worker) | Puerto HTTP donde escucha el nodo. |
-| `--coordinator` | `SE_COORDINATOR_URL` | URL (ej. `[http://10.22.1.10:7000](http://10.22.1.10:7000)`) | Dirección del Coordinador (requerido en nodos Worker). |
-| `--consul-host` | `SE_CONSUL_HOST` | Host o URL (ej. `10.22.1.10:8500`) | *(Opcional)* Registra dinámicamente el worker en Consul como `search-service` mientras el rol `SEARCH` esté activo. |
-| `--data-dir` | `SE_DATA_DIR` | Ruta de directorio (ej. `data/w1`) | Directorio local donde el nodo persiste documentos, snapshots o logs de eventos (`logs/events.jsonl`). |
-| `--gutenberg-url` | `SE_GUTENBERG_URL` | URL base (defecto `[https://www.gutenberg.org](https://www.gutenberg.org)`) | Permite apuntar a un mirror local en pruebas sin acceso externo. |
+| `--role` | `SE_ROLE` | `coordinator` or list (`ingest,index,search`) | Defines whether the process runs as the Coordinator or as a Worker with one or more active roles. |
+| `--design` | `SE_DESIGN` | `A` \| `B` | Selects the Worker architecture (`A` = replicated snapshots, `B` = Hazelcast partitioned index). |
+| `--port` | `SE_PORT` | TCP port (default `7000` coord, `8081` worker) | HTTP port on which the node listens. |
+| `--coordinator` | `SE_COORDINATOR_URL` | URL (e.g., `http://10.22.1.10:7000`) | Coordinator address (required on Worker nodes). |
+| `--consul-host` | `SE_CONSUL_HOST` | Host or URL (e.g., `10.22.1.10:8500`) | *(Optional)* Dynamically registers the worker in Consul as `search-service` while the `SEARCH` role is active. |
+| `--data-dir` | `SE_DATA_DIR` | Directory path (e.g., `data/w1`) | Local directory where the node persists documents, snapshots, and event logs (`logs/events.jsonl`). |
+| `--gutenberg-url` | `SE_GUTENBERG_URL` | Base URL (default `https://www.gutenberg.org`) | Allows pointing to a local mirror in offline environments. |
 
-> **Nota sobre Hazelcast (`--design=B`):** El JAR incluye la configuración base embebida (`search-cluster-design-b`) y configura automáticamente tanto la interfaz de red física como la lista de miembros TCP/IP a través del Coordinador. Si deseas sobrescribir parámetros avanzados de Hazelcast, puedes definir la variable de entorno `HAZELCAST_CONFIG=/ruta/hazelcast.xml`.
+> **Note on Hazelcast (`--design=B`):** The JAR embeds the base configuration (`search-cluster-design-b`) and automatically configures both the physical network interface and the TCP/IP member list via the Coordinator. To override advanced Hazelcast parameters, set `HAZELCAST_CONFIG=/path/to/hazelcast.xml`.
 
 ---
 
-## Referencia de Endpoints HTTP
+## HTTP Endpoints Reference
 
-### API Pública de Búsqueda (Nodos con rol `SEARCH`)
+### Public Search API (Nodes with `SEARCH` role)
 
 * **`GET /api/search`**
-    * **Parámetros de consulta:**
-        * `q` *(obligatorio)*: término a buscar (no vacío).
-        * `author` *(opcional)*: filtro parcial insensible a mayúsculas sobre el autor.
-        * `language` *(opcional)*: filtro exacto insensible a mayúsculas sobre el idioma (ej. `English`).
-        * `year` *(opcional)*: año de publicación (`1`–`3000`).
-        * `offset` *(opcional, defecto `0`)*: desplazamiento para paginación (`>= 0`).
-        * `limit` *(opcional, defecto `20`)*: máximo de resultados por página (`1`–`100`).
-    * **Cabeceras de respuesta:** `X-Request-Id`, `X-Backend-Node`, `X-Index-Version`.
-    * **Ejemplo de respuesta (`200 OK`):**
-      ```json
-      {
-        "query": "rabbit",
-        "filters": {},
-        "total": 1,
-        "offset": 0,
-        "limit": 20,
-        "results": [
-          {
-            "bookId": 11,
-            "title": "Alice's Adventures in Wonderland",
-            "author": "Lewis Carroll",
-            "language": "English",
-            "year": 2008
-          }
-        ]
-      }
-      ```
+  * **Query parameters:**
+    * `q` *(required)*: search term (non-empty).
+    * `author` *(optional)*: case-insensitive partial filter on author.
+    * `language` *(optional)*: case-insensitive exact filter on language (e.g., `English`).
+    * `year` *(optional)*: publication year (`1`–`3000`).
+    * `offset` *(optional, default `0`)*: pagination offset (`>= 0`).
+    * `limit` *(optional, default `20`)*: maximum results per page (`1`–`100`).
+  * **Response headers:** `X-Request-Id`, `X-Backend-Node`, `X-Index-Version`.
+  * **Sample response (`200 OK`):**
+    ```json
+    {
+      "query": "rabbit",
+      "filters": {},
+      "total": 1,
+      "offset": 0,
+      "limit": 20,
+      "results": [
+        {
+          "bookId": 11,
+          "title": "Alice's Adventures in Wonderland",
+          "author": "Lewis Carroll",
+          "language": "English",
+          "year": 2008
+        }
+      ]
+    }
+    ```
 
-### API Interna de Control y Observabilidad
+### Internal Control and Observability API
 
-* **`GET /internal/health/ready`**: Devuelve `200 OK` cuando el nodo tiene el índice cargado/sincronizado y está listo para atender búsquedas (`503` en caso contrario).
-* **`POST /internal/ingest`**: Solicita la descarga e ingesta de uno o varios libros (`{"book_ids":[11,84]}`).
-* **`POST /internal/index`**: Solicita la indexación de libros ya almacenados (`{"book_ids":[11,84]}`). La ingesta encadena automáticamente la indexación al completarse.
-* **`GET /internal/roles`** / **`PUT /internal/roles`**: Consulta o reconfigura en caliente los roles del worker (`{"roles":"index,search"}`) sin reiniciar el proceso.
-* **`GET /internal/index/status`**: Muestra el diseño activo, versión del índice, documentos indexados, términos totales (Diseño B) o hash SHA-256 del snapshot (Diseño A).
-* **`GET /internal/cluster/partitions`**: Muestra la topología de particiones y el propietario en el anillo Hazelcast (Diseño B) o la versión del snapshot activo (Diseño A).
-* **`GET /internal/cluster/hazelcast-members`** / **`POST /internal/cluster/hazelcast-members`**: Registro de IPs activas del clúster Hazelcast gestionado por el Coordinador.
-* **`GET /internal/inventory?verify=true`**: Inventario completo del Coordinador con verificación de checksums en disco (usado por `scripts/reconcile.py`).
-* **`GET /internal/events`**: Devuelve el flujo de eventos estructurados del nodo en formato `application/x-ndjson`.
+* **`GET /internal/health/ready`**: Returns `200 OK` when the node has loaded/synchronized the index and is ready to serve queries (`503` otherwise).
+* **`POST /internal/ingest`**: Triggers download and ingestion of one or more books (`{"book_ids":[11,84]}`).
+* **`POST /internal/index`**: Triggers indexing of already stored books (`{"book_ids":[11,84]}`). Ingestion automatically chains indexing upon completion.
+* **`GET /internal/roles`** / **`PUT /internal/roles`**: Queries or dynamically reconfigures worker roles (`{"roles":"index,search"}`) without restarting the process.
+* **`GET /internal/index/status`**: Reports active design, index version, indexed documents, total terms (Design B), or snapshot SHA-256 hash (Design A).
+* **`GET /internal/cluster/partitions`**: Shows partition topology and owners in the Hazelcast ring (Design B) or the active snapshot version (Design A).
+* **`GET /internal/cluster/hazelcast-members`** / **`POST /internal/cluster/hazelcast-members`**: Registry of active Hazelcast cluster IPs managed by the Coordinator.
+* **`GET /internal/inventory?verify=true`**: Full Coordinator inventory with on-disk checksum verification (used by `scripts/reconcile.py`).
+* **`GET /internal/events`**: Streams structured node events in `application/x-ndjson` format.
 
 ---
 
-## Guía Paso a Paso para Verificar que Todo Funciona en Local
+## Automated Benchmark Suite & Stage 3 Experimental Analysis
 
-Sigue estos pasos en orden para validar de principio a fin la compilación, el **Diseño B** (clúster, paridad de búsqueda, cambio dinámico de roles, caída de nodo y recuperación desde cero) y el **Diseño A**.
+To evaluate **Design A** vs. **Design B** under reproducible laboratory conditions and address all Stage 2 performance measurement requirements, the repository provides an automated benchmarking and post-processing pipeline under `benchmarks/` and `experiment-results/`.
 
-### Paso 0: Compilar y ejecutar los tests automatizados
+### 1. Running the Automated Suite (`benchmarks/run_full_suite.ps1`)
+
+Install Python analysis dependencies:
+```bash
+pip install pandas matplotlib
+```
+
+Execute the ~30-minute benchmark suite for each architecture against the active cluster:
+```powershell
+.\benchmarks\run_full_suite.ps1 -Design A
+.\benchmarks\run_full_suite.ps1 -Design B
+```
+
+Each suite run automatically performs:
+1. **Corpus Scalability Sweep (`c = 8`):** Scales the indexed corpus in steps (`50`, `150`, `250`, `350` target documents), logging exact `document_count` metadata per run (`corpus_meta.json`).
+2. **Fixed-Batch Indexing Probes (`25` books per batch):** Measures end-to-end indexing and publication latency (`apply_and_publish_ms`) and publication throughput (`publish_rate_docs_per_sec`) into `experiment-results/indexing_metrics_design_*.csv`.
+3. **Concurrency Sweep (`c = 1, 2, 4, 8, 16, 32`):** Runs repeated load phases using `benchmarks/benchmark.py` and `benchmarks/queries.json` to compute mean and standard deviation across runs.
+4. **Query Selectivity Separation:** Classifies queries by `result_count` into **common terms** (`result_count >= 15`) and **rare terms** (`result_count <= 3`).
+5. **Per-Process Resource Sampling:** Periodically captures cumulative CPU time (`cpu_delta_s`) and memory footprint (`ram_working_set_mb`, `ram_private_mb`) per JVM PID (`coordinator` vs. `workers`) into `experiment-results/process_resources_design_*.csv`.
+
+### 2. Regenerating Tables and Figures (`benchmarks/analyze_results.py`)
+
+```bash
+python benchmarks/analyze_results.py
+```
+
+This script aggregates all run summaries, resource logs, fixed-batch indexing logs, and internal NDJSON event timelines (`logs/events.jsonl`) into `experiment-results/analysis/`:
+
+* `stage3_complete_comparison.png`: 4-panel visual comparison covering (1) *p95* latency vs. corpus size, (2) throughput vs. concurrency, (3) *p95* latency vs. concurrency, and (4) mean latency for common vs. rare terms.
+* `consolidated_summary.csv`: Per-run metrics (`document_count`, `concurrency`, `throughput_successful_requests_per_second`, `latency_p50_ms`, `latency_p95_ms`, `latency_p99_ms`).
+* `query_mix_common_vs_rare.csv`: Latency and result count comparison between frequent and rare search terms.
+* `indexing_fixed_batch_metrics.csv`: Consolidated 25-book batch indexing latencies and `docs/s` publication rates.
+* `process_resources_summary.csv`: Mean CPU and RAM consumption grouped by design and process role.
+* `internal_events_breakdown.csv`: Null-free statistical breakdown (`count`, `mean_ms`, `median_ms`, `p95_ms`) of internal Search and Indexing phases.
+
+> **Note on raw traffic logs:** Individual request-level CSV traces (`requests.csv`, ~889 MB across all runs) and local corpus storage (`data/`) are excluded via `.gitignore` to keep the repository lightweight and fast to clone; all per-run `summary.json`, `corpus_meta.json`, and consolidated analysis CSVs are versioned in `experiment-results/`.
+
+### 3. Key Lab Findings (Internal Search & Indexing Breakdown)
+
+From `experiment-results/analysis/internal_events_breakdown.csv`:
+
+| Internal Event / Phase | Metric | Mean Latency | Architectural Takeaway |
+| :--- | :--- | :---: | :--- |
+| **`task_completed`** (Download + storage) | `duration_ms` | **2,092.60 ms** | Primary ingestion bottleneck caused by external HTTP network I/O (fetching books from Gutenberg). |
+| **`index_published`** (Global snapshot build) | `build_ms` | **754.03 ms** | Coordinator time required to serialize and publish a new global snapshot in Design A. |
+| **`index_loaded`** (LAN transfer) | `download_ms` | **15.37 ms** | Local network transfer overhead between nodes is negligible. |
+| **`index_loaded`** (In-memory deserialization) | `build_ms` | **471.22 ms** | Accounts for >96% of worker index-loading time after receiving a manifest update in Design A. |
+| **`index_loaded`** (Visibility lag) | `since_publish_ms` | **761.49 ms** | Mean eventual-consistency propagation window from manifest publication until query availability. |
+
+---
+
+## Step-by-Step Guide to Verify Everything Locally
+
+Follow these steps in order to validate compilation, **Design B** (clustering, search parity, dynamic role switching, node failure, and recovery from scratch), and **Design A**.
+
+### Step 0: Build and Run Automated Tests
 
 ```bash
 mvn clean test package
 ```
 
-Verifica que todos los módulos terminan en `SUCCESS` (incluidos `DesignBIntegrationTest` y `DesignBRecoveryIntegrationTest`) y que existe `worker-node/target/search-cluster.jar`.
+Verify that all modules finish with `SUCCESS` (including `DesignBIntegrationTest` and `DesignBRecoveryIntegrationTest`) and that `worker-node/target/search-cluster.jar` exists.
 
 ---
 
-### Paso 1: Arrancar un clúster local en Diseño B (Coordinador + 2 Workers)
+### Step 1: Start a Local Cluster in Design B (Coordinator + 2 Workers)
 
-Se levantan tres procesos independientes:
-* **Coordinador** en el puerto `8080`.
-* **Worker 1 (`W1`)** en el puerto `8081` con todos los roles (`ingest,index,search`).
-* **Worker 2 (`W2`)** en el puerto `8082` exclusivamente como nodo de consulta (`search`).
+Three independent processes are launched:
+* **Coordinator** on port `8080`.
+* **Worker 1 (`W1`)** on port `8081` with all roles (`ingest,index,search`).
+* **Worker 2 (`W2`)** on port `8082` dedicated to query serving (`search`).
 
-**En Linux / macOS (Bash):**
+**Linux / macOS (Bash):**
 ```bash
 rm -rf local-test && mkdir -p local-test
 JAR="worker-node/target/search-cluster.jar"
@@ -148,14 +205,14 @@ sleep 2
 java -jar "$JAR" --design=B --role=ingest,index,search --port=8081 --coordinator=http://127.0.0.1:8080 --data-dir=local-test/w1 > local-test/w1.log 2>&1 &
 java -jar "$JAR" --design=B --role=search --port=8082 --coordinator=http://127.0.0.1:8080 --data-dir=local-test/w2 > local-test/w2.log 2>&1 &
 
-# Esperar ~8 segundos a que Hazelcast forme el clúster de 2 miembros (puertos 5701 y 5702)
+# Wait ~8 seconds for Hazelcast to form the 2-member cluster (ports 5701 and 5702)
 sleep 8
 
 curl -s http://127.0.0.1:8081/internal/roles && echo
 curl -s http://127.0.0.1:8082/internal/roles && echo
 ```
 
-**En Windows (PowerShell):**
+**Windows (PowerShell):**
 ```powershell
 Remove-Item -Recurse -Force local-test -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force local-test | Out-Null
@@ -173,17 +230,17 @@ Start-Sleep -Seconds 8
 (Invoke-WebRequest -Uri "http://127.0.0.1:8082/internal/roles" -UseBasicParsing).Content
 ```
 
-**Resultado esperado:**
-* `8081` responde `{"roles":["INDEX","INGEST","SEARCH"]}`.
-* `8082` responde `{"roles":["SEARCH"]}`.
+**Expected output:**
+* `8081` returns `{"roles":["INDEX","INGEST","SEARCH"]}`.
+* `8082` returns `{"roles":["SEARCH"]}`.
 
 ---
 
-### Paso 2: Ingestar, indexar y consultar libros reales en Diseño B
+### Step 2: Ingest, Index, and Query Real Books in Design B
 
-Se descargan e indexan los libros **11** (*Alice's Adventures in Wonderland*) y **84** (*Frankenstein*) desde Project Gutenberg, y se comprueba que ambos nodos devuelven exactamente el mismo JSON.
+Download and index books **11** (*Alice's Adventures in Wonderland*) and **84** (*Frankenstein*) from Project Gutenberg, and verify that both nodes return the exact same JSON.
 
-**En Linux / macOS (Bash):**
+**Linux / macOS (Bash):**
 ```bash
 curl -s -X POST http://127.0.0.1:8081/internal/ingest -H "Content-Type: application/json" -d '{"book_ids":[11,84]}' && echo
 
@@ -197,13 +254,13 @@ curl -s http://127.0.0.1:8082/internal/cluster/partitions && echo
 
 S1=$(curl -s "http://127.0.0.1:8081/api/search?q=rabbit")
 S2=$(curl -s "http://127.0.0.1:8082/api/search?q=rabbit")
-[ "$S1" = "$S2" ] && echo "OK: Resultados idénticos entre W1 y W2"
+[ "$S1" = "$S2" ] && echo "OK: Identical results between W1 and W2"
 echo "$S1"
 
 curl -s "http://127.0.0.1:8082/api/search?q=monster&author=Shelley&language=English" && echo
 ```
 
-**En Windows (PowerShell):**
+**Windows (PowerShell):**
 ```powershell
 Invoke-RestMethod -Uri "http://127.0.0.1:8081/internal/ingest" -Method Post -ContentType "application/json" -Body '{"book_ids":[11,84]}'
 
@@ -218,23 +275,23 @@ do {
 
 $s1 = (Invoke-WebRequest -Uri "http://127.0.0.1:8081/api/search?q=rabbit" -UseBasicParsing).Content
 $s2 = (Invoke-WebRequest -Uri "http://127.0.0.1:8082/api/search?q=rabbit" -UseBasicParsing).Content
-"Resultados idénticos entre W1 y W2: $($s1 -eq $s2)"
+"Identical results between W1 and W2: $($s1 -eq $s2)"
 $s1
 
 (Invoke-WebRequest -Uri "http://127.0.0.1:8082/api/search?q=monster&author=Shelley&language=English" -UseBasicParsing).Content
 ```
 
-**Resultado esperado:**
-* `/internal/index/status` muestra `"design":"B"`, `"ready":true`, `"version":2`, `"cluster_members":2` y `"documents":{"11":"indexed","84":"indexed"}`.
-* `W1` y `W2` devuelven exactamente la misma cadena JSON.
+**Expected output:**
+* `/internal/index/status` reports `"design":"B"`, `"ready":true`, `"version":2`, `"cluster_members":2`, and `"documents":{"11":"indexed","84":"indexed"}`.
+* `W1` and `W2` return the exact same JSON payload.
 
 ---
 
-### Paso 3: Cambio dinámico de roles y tolerancia a fallos (Diseño B)
+### Step 3: Dynamic Role Switching and Fault Tolerance (Design B)
 
-Se reconfiguran los roles de `W2` en caliente mediante `PUT /internal/roles` y se detiene abruptamente `W1` (`--port=8081`) para comprobar que Hazelcast mantiene disponibles todos los términos y documentos en `W2`.
+Reconfigure `W2` roles live via `PUT /internal/roles` and abruptly terminate `W1` (`--port=8081`) to verify that Hazelcast keeps all terms and documents available on `W2`.
 
-**En Linux / macOS (Bash):**
+**Linux / macOS (Bash):**
 ```bash
 curl -s -X PUT http://127.0.0.1:8082/internal/roles -H "Content-Type: application/json" -d '{"roles":"index,search"}' && echo
 
@@ -246,7 +303,7 @@ curl -s "http://127.0.0.1:8082/api/search?q=rabbit" && echo
 curl -s "http://127.0.0.1:8082/api/search?q=frankenstein" && echo
 ```
 
-**En Windows (PowerShell):**
+**Windows (PowerShell):**
 ```powershell
 Invoke-RestMethod -Uri "http://127.0.0.1:8082/internal/roles" -Method Put -ContentType "application/json" -Body '{"roles":"index,search"}'
 (Invoke-WebRequest -Uri "http://127.0.0.1:8082/internal/roles" -UseBasicParsing).Content
@@ -261,17 +318,17 @@ Start-Sleep -Seconds 3
 (Invoke-WebRequest -Uri "http://127.0.0.1:8082/api/search?q=frankenstein" -UseBasicParsing).Content
 ```
 
-**Resultado esperado:**
-* `/internal/roles` en `8082` devuelve `{"roles":["SEARCH","INDEX"]}`.
-* Tras caer `W1`, `/internal/index/status` en `8082` refleja `"cluster_members":1` y ambos libros (`11` y `84`) siguen devolviendo resultados sin pérdida de datos.
+**Expected output:**
+* `/internal/roles` on `8082` returns `{"roles":["SEARCH","INDEX"]}`.
+* After `W1` fails, `/internal/index/status` on `8082` shows `"cluster_members":1` and both books (`11` and `84`) continue serving results with zero data loss.
 
 ---
 
-### Paso 4: Caída total de workers y recuperación automática (Diseño B)
+### Step 4: Total Worker Outage and Automatic Recovery (Design B)
 
-Se detiene también `W2` (`--port=8082`) de modo que no quede ningún miembro de Hazelcast vivo, y se arranca un nuevo nodo **`W3`** (`--port=8083`) con un directorio de datos vacío para verificar que recupera el índice completo desde los snapshots del Coordinador.
+Stop `W2` (`--port=8082`) as well so no Hazelcast members remain alive, and start a brand-new node **`W3`** (`--port=8083`) with an empty data directory to verify full index recovery from the Coordinator's snapshots.
 
-**En Linux / macOS (Bash):**
+**Linux / macOS (Bash):**
 ```bash
 pkill -f -- "--port=8082"
 sleep 2
@@ -287,7 +344,7 @@ curl -s "http://127.0.0.1:8083/api/search?q=rabbit" && echo
 curl -s "http://127.0.0.1:8083/api/search?q=frankenstein" && echo
 ```
 
-**En Windows (PowerShell):**
+**Windows (PowerShell):**
 ```powershell
 Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" |
     Where-Object { $_.CommandLine -like "*--port=8082*" } |
@@ -307,16 +364,16 @@ do {
 (Invoke-WebRequest -Uri "http://127.0.0.1:8083/api/search?q=frankenstein" -UseBasicParsing).Content
 ```
 
-**Resultado esperado:**
-* `W3` pasa a `"ready":true` con `"version":2`, `"indexed_terms":8033` y ambos documentos restaurados sin necesidad de volver a descargar ni indexar los libros.
+**Expected output:**
+* `W3` becomes `"ready":true` with `"version":2`, `"indexed_terms":8033`, and both documents restored without re-downloading or re-indexing.
 
 ---
 
-### Paso 5: Validar el Diseño A con el mismo `search-cluster.jar`
+### Step 5: Validate Design A with the Same `search-cluster.jar`
 
-Se detiene el clúster del Diseño B y se arranca un entorno limpio en modo `--design=A` para verificar la sincronización de snapshots versionados y la equivalencia exacta de respuestas.
+Stop the Design B cluster and launch a clean `--design=A` environment to verify versioned snapshot synchronization and exact response parity.
 
-**En Linux / macOS (Bash):**
+**Linux / macOS (Bash):**
 ```bash
 pkill -f "search-cluster.jar" || true
 rm -rf local-test && mkdir -p local-test
@@ -338,7 +395,7 @@ curl -s "http://127.0.0.1:8091/api/search?q=rabbit" && echo
 curl -s "http://127.0.0.1:8091/api/search?q=monster&author=Shelley&language=English" && echo
 ```
 
-**En Windows (PowerShell):**
+**Windows (PowerShell):**
 ```powershell
 Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" |
     Where-Object { $_.CommandLine -like "*search-cluster.jar*" } |
@@ -368,15 +425,15 @@ $statusA
 
 ---
 
-### Paso 6: Limpieza de procesos locales
+### Step 6: Clean Up Local Processes
 
-**En Linux / macOS (Bash):**
+**Linux / macOS (Bash):**
 ```bash
 pkill -f "search-cluster.jar" || true
 rm -rf local-test
 ```
 
-**En Windows (PowerShell):**
+**Windows (PowerShell):**
 ```powershell
 Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" |
     Where-Object { $_.CommandLine -like "*search-cluster.jar*" } |
@@ -386,51 +443,51 @@ Remove-Item -Recurse -Force local-test -ErrorAction SilentlyContinue
 
 ---
 
-## Despliegue Multi-Máquina en Laboratorio y Evidencias
+## Multi-Machine Lab Deployment (2-PC Topology) and Evidence Collection
 
-Para ejecutar el clúster distribuido entre varios ordenadores físicos del laboratorio, solo necesitas copiar **`search-cluster.jar`** en cada máquina y asegurarte de que están abiertos los puertos HTTP configurados (`7000`, `8081`, `8082`...) y el puerto TCP **`5701`** para la comunicación interna de Hazelcast.
+In our laboratory setup, the distributed cluster was deployed across **two physical machines** over the local network: **PC 1** hosted both the **Coordinator** and **Worker 1** (in separate JVM processes and ports), while **PC 2** hosted **Worker 2**. Copy **`search-cluster.jar`** to both machines and ensure that the configured HTTP ports (`7000`, `8081`, `8082`) and TCP port **`5701`** (Hazelcast intra-cluster communication) are open.
 
-### 1. Arranque de nodos en distintas máquinas
+### 1. Starting Nodes Across the 2 Lab Machines
 
-Suponiendo que el **PC 1** (`10.22.1.10`) aloja el Coordinador (y opcionalmente Consul + Nginx) y los **PC 2** (`10.22.1.11`) y **PC 3** (`10.22.1.12`) ejecutan los Workers:
+Assuming **PC 1** (`10.22.1.10`) runs the **Coordinator** (`7000`) and **Worker 1** (`8081`), while **PC 2** (`10.22.1.11`) runs **Worker 2** (`8082`):
 
-* **En PC 1 (Coordinador):**
+* **On PC 1 — Process 1 (Coordinator):**
   ```bash
   java -jar search-cluster.jar --role=coordinator --port=7000 --data-dir=data/coord
   ```
 
-* **En PC 2 (Worker 1 — Diseño B con todos los roles):**
+* **On PC 1 — Process 2 (Worker 1 — Design B with all roles):**
   ```bash
   java -jar search-cluster.jar --design=B --role=ingest,index,search --port=8081 --coordinator=http://10.22.1.10:7000 --data-dir=data/w1
   ```
 
-* **En PC 3 (Worker 2 — Diseño B con todos los roles):**
+* **On PC 2 — Process 1 (Worker 2 — Design B with all roles):**
   ```bash
   java -jar search-cluster.jar --design=B --role=ingest,index,search --port=8082 --coordinator=http://10.22.1.10:7000 --data-dir=data/w2
   ```
 
-*(Para probar el **Diseño A** en las mismas máquinas, basta con sustituir `--design=B` por `--design=A` y usar directorios `--data-dir` limpios).*
+*(To evaluate **Design A** on the same 2 machines, replace `--design=B` with `--design=A` and use clean `--data-dir` directories).*
 
-### 2. Balanceador Nginx y Consul (Opcional en el nodo de entrada)
+### 2. Nginx Load Balancer and Consul (Optional Edge Gateway)
 
-Si se utiliza Consul y `consul-template` junto con `deploy/design_b/nginx.conf.ctmpl`:
-1. Añade `--consul-host=10.22.1.10:8500` al arrancar cada Worker. Cada nodo registrará automáticamente su IP física y puerto bajo el servicio `search-service` mientras tenga activo el rol `SEARCH`, y se dará de baja automáticamente si desactiva dicho rol o se detiene el proceso.
-2. El gateway Nginx expondrá únicamente `/api/search` en el puerto `8080` y bloqueará cualquier acceso externo a `/internal/` (`403 Forbidden`).
+When using Consul and `consul-template` together with `deploy/design_b/nginx.conf.ctmpl`:
+1. Pass `--consul-host=10.22.1.10:8500` when starting each Worker. Each node automatically registers its physical IP and port under `search-service` while `SEARCH` is active, and deregisters itself when the role is removed or the process stops.
+2. The Nginx gateway exposes only `/api/search` on port `8080` and blocks any external access to `/internal/` (`403 Forbidden`).
 
-### 3. Reconciliación de integridad y archivado de ejecuciones (`scripts/`)
+### 3. Integrity Reconciliation and Run Archiving (`scripts/`)
 
-Para verificar que no existe pérdida de datos, divergencia de índice ni trabajo duplicado durante una prueba de carga o caída de nodo, y guardar la evidencia en `docs/evidence/runs/`:
+To verify zero data loss, zero index divergence, and zero duplicate work across a load test or node failure, and archive evidence into `docs/evidence/runs/`:
 
 ```bash
-# 1. Tomar capturas del estado antes, durante y después de provocar el fallo
-python3 scripts/reconcile.py snapshot --label before --coordinator http://10.22.1.10:7000 --workers http://10.22.1.11:8081,http://10.22.1.12:8082 --out evidence
-# ... provocar caída de nodo o cambio de roles y esperar recuperación ...
-python3 scripts/reconcile.py snapshot --label during --coordinator http://10.22.1.10:7000 --workers http://10.22.1.11:8081,http://10.22.1.12:8082 --out evidence
-python3 scripts/reconcile.py snapshot --label after  --coordinator http://10.22.1.10:7000 --workers http://10.22.1.11:8081,http://10.22.1.12:8082 --out evidence
+# 1. Capture cluster state before, during, and after injecting a failure
+python3 scripts/reconcile.py snapshot --label before --coordinator http://10.22.1.10:7000 --workers http://10.22.1.10:8081,http://10.22.1.11:8082 --out evidence
+# ... inject node failure or role change and wait for recovery ...
+python3 scripts/reconcile.py snapshot --label during --coordinator http://10.22.1.10:7000 --workers http://10.22.1.10:8081,http://10.22.1.11:8082 --out evidence
+python3 scripts/reconcile.py snapshot --label after  --coordinator http://10.22.1.10:7000 --workers http://10.22.1.10:8081,http://10.22.1.11:8082 --out evidence
 
-# 2. Generar el informe de reconciliación (código de salida 0 = sin pérdida ni divergencia)
+# 2. Generate the reconciliation report (exit code 0 = no data loss or divergence)
 python3 scripts/reconcile.py report "evidence/*.json" --out evidence/reconciliation.md
 
-# 3. Reunir los logs logs/events.jsonl de todos los nodos en data/ y archivar la ejecución
-python3 scripts/collect_run.py --run-id B-20261210-1 --design B --note "prueba multi-maquina con caida de worker"
+# 3. Collect logs/events.jsonl across all nodes under data/ and archive the run
+python3 scripts/collect_run.py --run-id B-20261210-1 --design B --note "2-PC multi-machine test with worker failure"
 ```
