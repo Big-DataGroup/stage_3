@@ -44,4 +44,6 @@ Thumbs.db
 dependency-reduced-pom.xml
 desktop.ini
 
-dependency-reduced-pom.xml
+
+experiment-results-smoke/
+experiment-results/**/requests.csv

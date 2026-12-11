@@ -1,0 +1,12 @@
+node_dir,event,metric,count,mean_ms,median_ms,p95_ms
+coord-a,index_published,build_ms,38,360.61,268.0,885.55
+coord-a-s3,index_published,build_ms,48,1065.5,939.5,2369.95
+w1-a,index_loaded,build_ms,38,190.71,123.5,512.05
+w1-a,index_loaded,download_ms,38,7.39,4.0,26.6
+w1-a,index_loaded,since_publish_ms,38,460.08,424.5,808.15
+w1-a,task_completed,duration_ms,198,547.88,206.0,1750.25
+w1-a-s3,index_loaded,build_ms,48,693.29,545.0,1675.55
+w1-a-s3,index_loaded,download_ms,48,21.69,15.0,38.65
+w1-a-s3,index_loaded,since_publish_ms,48,1000.1,828.5,2265.55
+w1-a-s3,task_completed,duration_ms,341,366.81,91.0,1066.0
+w1-b,task_completed,duration_ms,386,4409.58,1291.5,14856.25

@@ -1,0 +1,5 @@
+﻿timestamp,design,step,base_docs,probe_batch_size,final_docs,apply_and_publish_ms,publish_rate_docs_per_sec,w1_version,w2_version
+2026-12-11T13:47:06.1118280+00:00,A,scale_50,26,25,50,6154,4.062,10,10
+2026-12-11T13:48:22.3663742+00:00,A,scale_150,120,25,144,6129,4.079,24,23
+2026-12-11T13:52:14.4561121+00:00,A,scale_250,202,25,225,90167,0.277,34,34
+2026-12-11T13:56:06.7304145+00:00,A,scale_350,300,25,325,90263,0.277,42,42
