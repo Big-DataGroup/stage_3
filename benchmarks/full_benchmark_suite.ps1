@@ -113,9 +113,6 @@ function Run-MeasuredBenchmark($runId, $concurrency, $durSec) {
     @{ document_count = $docCount; design = $Design; concurrency = $concurrency } | ConvertTo-Json | Out-File -FilePath $metaPath -Encoding utf8
 }
 
-# ==============================================================================
-# BLOQUE 1 Y 2: ESCALABILIDAD DEL CORPUS (50 -> 150 -> 250 -> 350) + LOTE FIJO DE 25 LIBROS
-# ==============================================================================
 $steps = @(
     @{ Name = "scale_50";  FillW1 = (11..25 + 1342,1661,2701 | Select-Object -Unique); FillW2 = (26..35);   BaseTarget = 25;  ProbeW1 = (36..48);   ProbeW2 = (49..60);   FinalTarget = 48 },
     @{ Name = "scale_150"; FillW1 = (61..98);                                        FillW2 = (99..135);  BaseTarget = 120; ProbeW1 = (136..148); ProbeW2 = (149..160); FinalTarget = 144 },
@@ -141,9 +138,6 @@ foreach ($st in $steps) {
     Run-MeasuredBenchmark -runId "design-$($Design.ToLower())-$($st.Name)-c8" -concurrency 8 -durSec $DurationSeconds
 }
 
-# ==============================================================================
-# BLOQUE 3: BARRIDO DE CONCURRENCIA CON REPETICIONES (CORPUS COMPLETO ~350 LIBROS)
-# ==============================================================================
 $concurrencies = @(1, 4, 8, 16, 32)
 foreach ($c in $concurrencies) {
     for ($rep = 1; $rep -le $Repetitions; $rep++) {
@@ -152,9 +146,6 @@ foreach ($c in $concurrencies) {
     }
 }
 
-# ==============================================================================
-# BLOQUE 4: CARGA MIXTA (BUSQUEDA CONCURRENTE + INGESTA EN SEGUNDO PLANO)
-# ==============================================================================
 $mixedRunId = "design-$($Design.ToLower())-mixed-load"
 $job = Start-Job -ScriptBlock {
     param($w1, $w2)

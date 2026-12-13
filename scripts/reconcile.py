@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Reconciliacion de integridad del cluster (Diseno A). Solo libreria estandar.
 
 Distingue tres cosas que un simple "esta caido" no separa:
@@ -26,10 +25,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-TIMEOUT = 4  # segundos por peticion
+TIMEOUT = 4
 
 
-# ----------------------------------------------------------------- recogida
 
 def fetch(url):
     """Devuelve (datos, None) o (None, error)."""
@@ -37,12 +35,11 @@ def fetch(url):
         with urllib.request.urlopen(url, timeout=TIMEOUT) as response:
             return json.loads(response.read().decode("utf-8")), None
     except urllib.error.HTTPError as e:
-        # un 503 con cuerpo JSON (readiness) tambien trae informacion util
         try:
             return json.loads(e.read().decode("utf-8")), f"HTTP {e.code}"
         except Exception:
             return None, f"HTTP {e.code}"
-    except Exception as e:  # noqa: BLE001 - cualquier fallo de red es "no responde"
+    except Exception as e:
         return None, str(e) or e.__class__.__name__
 
 
@@ -77,10 +74,8 @@ def take_snapshot(args):
           f"  workers={reachable}/{len(snapshot['workers'])}")
 
 
-# ----------------------------------------------------------------- analisis
 
 class Finding:
-    # LOSS, DIVERGENCE y DUPLICATE son problemas; STALE y UNAVAILABLE son temporales.
     PROBLEMS = {"LOSS", "DIVERGENCE", "DUPLICATE"}
 
     def __init__(self, kind, subject, detail):
@@ -111,7 +106,6 @@ def check_snapshot(snapshot):
     if books is not None:
         for book_id, b in sorted(books.items()):
             name = f"libro {book_id}"
-            # 1) los ficheros guardados deben coincidir con el checksum registrado
             for kind, recorded, actual in (
                     ("documento", b.get("document_sha256"), b.get("document_actual_sha256")),
                     ("segmento", b.get("segment_sha256"), b.get("segment_actual_sha256"))):
@@ -119,7 +113,6 @@ def check_snapshot(snapshot):
                     findings.append(Finding("LOSS", name, f"{kind} registrado pero el fichero no existe"))
                 elif recorded and actual and actual != recorded:
                     findings.append(Finding("LOSS", name, f"{kind} corrupto: checksum {actual[:12]} != {recorded[:12]}"))
-            # 2) trabajo duplicado
             if b.get("ingest_commits", 0) > 1:
                 findings.append(Finding("DUPLICATE", name,
                                         f"descarga confirmada {b['ingest_commits']} veces"))
@@ -127,7 +120,6 @@ def check_snapshot(snapshot):
                 findings.append(Finding("DUPLICATE", name,
                                         f"indexado confirmado {b['index_commits']} veces para "
                                         f"{b.get('index_requests', 1)} peticion(es)"))
-            # 3) publicado => debe estar en el manifiesto con el mismo checksum
             if b.get("state") == "PUBLISHED" and manifest:
                 entry = manifest["documents"].get(str(book_id))
                 if entry is None:
@@ -135,7 +127,6 @@ def check_snapshot(snapshot):
                 elif entry["document_sha256"] != b.get("document_sha256"):
                     findings.append(Finding("DIVERGENCE", name, "el indice publicado usa otro checksum de documento"))
 
-    # 4) cada worker frente a la ultima version publicada
     for w in snapshot["workers"]:
         name = w["url"]
         if not w["reachable"]:
@@ -174,7 +165,7 @@ def check_snapshot(snapshot):
 def check_transitions(snapshots):
     """Compara fotos consecutivas: nada reconocido puede desaparecer ni cambiar."""
     findings = []
-    seen = {}            # libro -> (checksum de documento, foto donde se vio)
+    seen = {}
     best_version = 0
     for snap in snapshots:
         books = books_of(snap)
@@ -244,7 +235,6 @@ def build_report(paths, snapshots):
         lines += [f"- **{f.kind}** · {f.subject}: {f.detail}" for f in transitions]
         lines.append("")
 
-    # Veredicto: lo temporal solo cuenta como tal si una foto posterior lo ve resuelto.
     last = timeline[-1][1] if timeline else []
     lasting = [f for f in last if f.kind in ("UNAVAILABLE", "STALE")]
     temporary = {(f.kind, f.subject) for _, fs in timeline[:-1] for f in fs
@@ -268,7 +258,6 @@ def build_report(paths, snapshots):
 
 
 def run_report(args):
-    # PowerShell no expande comodines: lo hacemos aqui (tambien vale en Linux/macOS).
     paths = []
     for pattern in args.snapshots:
         matches = glob.glob(pattern)

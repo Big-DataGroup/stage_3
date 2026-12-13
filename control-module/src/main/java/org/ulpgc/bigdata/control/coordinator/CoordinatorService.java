@@ -25,13 +25,6 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
-/**
- * Work queue, document store and index publisher.
- * <p>
- * Every state change is persisted before it is acknowledged. For documents and
- * segments the content is written first and the book record afterwards: the
- * record write is the commit point.
- */
 public class CoordinatorService {
 
     public record Settings(long leaseMs, int maxAttempts, long retryBackoffMs,
@@ -56,9 +49,7 @@ public class CoordinatorService {
         load();
     }
 
-    // ------------------------------------------------------------ submissions
 
-    /** Queues books for ingestion. Known books are not downloaded again. */
     public synchronized Map<Integer, String> submitIngest(List<Integer> ids) throws IOException {
         validate(ids);
         Map<Integer, String> outcome = new LinkedHashMap<>();
@@ -92,7 +83,6 @@ public class CoordinatorService {
         return outcome;
     }
 
-    /** Queues stored documents for indexing again (an update of the index). */
     public synchronized Map<Integer, String> submitIndex(List<Integer> ids) throws IOException {
         validate(ids);
         Map<Integer, String> outcome = new LinkedHashMap<>();
@@ -123,7 +113,6 @@ public class CoordinatorService {
         }
     }
 
-    // ------------------------------------------------------------ work claiming
 
     public synchronized Optional<Assignment> claim(TaskType type, String workerId, String hostname)
             throws IOException {
@@ -183,7 +172,6 @@ public class CoordinatorService {
         release(book, "failed", error, retryable, settings.retryBackoffMs());
     }
 
-    /** Requeues the tasks of workers that stopped sending heartbeats. */
     public synchronized void expireLeases() throws IOException {
         long now = clock.getAsLong();
         for (BookRecord book : books.values()) {
@@ -221,7 +209,6 @@ public class CoordinatorService {
         return book;
     }
 
-    // ------------------------------------------------------------ commits
 
     public synchronized void commitDocument(int bookId, String token, byte[] content,
                                             String declaredSha256)
@@ -230,7 +217,7 @@ public class CoordinatorService {
         BookRecord book = books.get(bookId);
         if (book != null && token != null && token.equals(book.committedIngestToken)
                 && checksum.equals(book.documentSha256)) {
-            return;                                  // repeated after a lost response
+            return;
         }
         book = ownedForCommit(bookId, token, TaskType.INGEST);
         Storage.writeAtomically(documentPath(bookId, checksum), content);
@@ -238,7 +225,7 @@ public class CoordinatorService {
         book.documentSha256 = checksum;
         book.documentBytes = content.length;
         book.storedAtMs = clock.getAsLong();
-        book.state = BookState.STORED;               // only now can an indexer claim it
+        book.state = BookState.STORED;
         book.ingestCommits++;
         book.committedIngestToken = token;
         book.lastError = null;
@@ -273,7 +260,6 @@ public class CoordinatorService {
         book.lastError = null;
         book.notBeforeMs = 0;
         book.lease = null;
-        // An identical segment is already visible: no new version is needed.
         book.state = checksum.equals(book.publishedSegmentSha256)
                 ? BookState.PUBLISHED : BookState.INDEXED;
         if (book.state == BookState.INDEXED) book.visibleVersion = 0;
@@ -320,7 +306,6 @@ public class CoordinatorService {
         return segment;
     }
 
-    /** @return the stored document, verified against its recorded checksum */
     public byte[] document(int bookId) throws IOException {
         String checksum;
         synchronized (this) {
@@ -336,12 +321,7 @@ public class CoordinatorService {
         return content;
     }
 
-    // ------------------------------------------------------------ publication (design A)
 
-    /**
-     * Publishes a new version if any committed segment is not yet in the latest
-     * one. A version always contains the complete index.
-     */
     public Optional<IndexManifest> publishIfDirty() throws IOException {
         synchronized (publishLock) {
             Map<Integer, IndexManifest.Entry> content = new TreeMap<>();
@@ -368,7 +348,6 @@ public class CoordinatorService {
                     changed.remove(entry.getKey());
                     continue;
                 }
-                // The checksum recorded in the manifest is the one the segment was built from.
                 content.put(entry.getKey(), new IndexManifest.Entry(
                         segment.documentSha256(), entry.getValue().segmentSha256()));
                 segments.add(segment);
@@ -388,7 +367,6 @@ public class CoordinatorService {
                     BookRecord book = books.get(id);
                     String published = content.get(id).segmentSha256();
                     book.publishedSegmentSha256 = published;
-                    // A newer segment may have arrived while this version was being built.
                     if (published.equals(book.segmentSha256)) {
                         book.visibleVersion = version;
                         book.publishedAtMs = manifest.createdAtMs();
@@ -433,19 +411,12 @@ public class CoordinatorService {
         return Files.exists(path) ? Files.readAllBytes(path) : null;
     }
 
-    /** @return null if the version never existed or its data was already pruned */
     public byte[] snapshot(long version) throws IOException {
         Path path = snapshotPath(version);
         return Files.exists(path) ? Files.readAllBytes(path) : null;
     }
 
-    // ------------------------------------------------------------ inspection
 
-    /**
-     * State of every book for reconciliation.
-     *
-     * @param verify also re-hash the stored files
-     */
     public Map<String, Object> inventory(boolean verify) throws IOException {
         List<Map<String, Object>> list = new ArrayList<>();
         synchronized (this) {
@@ -454,7 +425,6 @@ public class CoordinatorService {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> entry = Json.GSON.fromJson(
                         Json.GSON.toJson(book), LinkedHashMap.class);
-                // lease tokens are credentials and must not leave the coordinator
                 entry.remove("committed_ingest_token");
                 entry.remove("committed_index_token");
                 if (entry.get("lease") instanceof Map<?, ?> lease) lease.remove("token");
@@ -482,12 +452,10 @@ public class CoordinatorService {
         return inventory;
     }
 
-    /** @return the checksum of the file, or "missing" */
     private static String hashOf(Path path) throws IOException {
         return Files.exists(path) ? Storage.sha256(Files.readAllBytes(path)) : "missing";
     }
 
-    // ------------------------------------------------------------ persistence
 
     private void load() throws IOException {
         Path records = root.resolve("records");
@@ -498,7 +466,6 @@ public class CoordinatorService {
                 if (book == null || book.state == null) {
                     throw new IOException("Unreadable record, refusing to start: " + file);
                 }
-                // Give workers that survived the restart time to send a heartbeat.
                 if (book.lease != null) {
                     book.lease.expiresAtMs = clock.getAsLong() + settings.leaseMs();
                 }

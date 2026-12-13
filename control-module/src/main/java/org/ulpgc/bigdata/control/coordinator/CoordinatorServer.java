@@ -18,7 +18,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** HTTP interface of the coordinator. Every route is internal to the cluster. */
 public class CoordinatorServer implements AutoCloseable {
 
     private static final long MAX_UPLOAD_BYTES = 64L * 1024 * 1024;
@@ -127,7 +126,6 @@ public class CoordinatorServer implements AutoCloseable {
                 "publish_ms", config.publishMillis());
     }
 
-    // A scheduled task that throws is never run again, so failures are logged and swallowed.
     private void expire() {
         try {
             service.expireLeases();

@@ -7,11 +7,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Claim -> execute -> commit loop run by each ingestion or indexing thread.
- * The lease is renewed by heartbeats; if the process dies they stop and the
- * coordinator hands the task to another worker.
- */
 public class TaskLoop implements Runnable, AutoCloseable {
 
     private final CoordinatorClient coordinator;
@@ -35,7 +30,6 @@ public class TaskLoop implements Runnable, AutoCloseable {
         this.events = events;
     }
 
-    /** Stops claiming; the task in progress, if any, is finished first. */
     @Override
     public void close() {
         running = false;
@@ -83,7 +77,6 @@ public class TaskLoop implements Runnable, AutoCloseable {
             } catch (LeaseLostException e) {
                 leaseLost.set(true);
             } catch (IOException e) {
-                // transient: the next heartbeat tries again
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -103,7 +96,6 @@ public class TaskLoop implements Runnable, AutoCloseable {
             try {
                 coordinator.fail(task, error, retryable);
             } catch (IOException | LeaseLostException report) {
-                // the lease will expire and the coordinator will requeue the task
                 log("task_failure_not_reported", task, "error", String.valueOf(report.getMessage()));
             }
         } finally {

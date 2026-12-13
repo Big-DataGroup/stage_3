@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Espejo local y determinista de Project Gutenberg para pruebas y benchmarks.
 
 Sirve /cache/epub/<id>/pg<id>.txt con la misma estructura que Gutenberg
@@ -39,9 +38,6 @@ def build_book(book_id: int) -> str:
         f"Release Date: January 1, {year} [eBook #{book_id}]\n"
         f"Language: {language}\n\n"
     )
-    # Cada libro tiene su tema principal, dos secundarios fijos y un termino unico
-    # (bk<id>): las consultas devuelven conjuntos distintos y se puede comprobar
-    # que dos disenos devuelven exactamente lo mismo.
     others = [t for t in TOPICS if t != main_topic]
     secondary = rng.sample(others, 2)
     words = [rng.choice(COMMON) for _ in range(3000)]

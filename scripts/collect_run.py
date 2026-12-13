@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Archiva una ejecucion como evidencia reproducible. Solo libreria estandar.
 
 Copia los logs en bruto de cada nodo, genera la matriz nodo-por-tarea de esa
@@ -42,7 +41,7 @@ def git(*args):
         out = subprocess.run(["git", *args], capture_output=True, text=True, timeout=10,
                              cwd=HERE.parent)
         return out.stdout.strip() if out.returncode == 0 else ""
-    except Exception:  # noqa: BLE001 - git puede no estar instalado
+    except Exception:
         return ""
 
 
@@ -87,7 +86,7 @@ def main():
     raw.mkdir(parents=True)
     copied = []
     for log in logs:
-        node = Path(log).parent.parent.name          # data/<nodo>/logs/events.jsonl
+        node = Path(log).parent.parent.name
         target = raw / f"{node}.events.jsonl"
         shutil.copy2(log, target)
         copied.append(target)

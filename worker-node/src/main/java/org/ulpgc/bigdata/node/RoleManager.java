@@ -27,7 +27,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Starts and stops the roles of a worker, at startup or while it runs. */
 class RoleManager {
 
     private final NodeConfig config;

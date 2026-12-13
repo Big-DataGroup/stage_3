@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Matriz nodo-por-tarea a partir de los logs de evidencia. Solo libreria estandar.
 
 Para cada worker muestra si ha ejecutado ingesta, indexacion y busqueda con
@@ -36,11 +35,11 @@ def parse_lines(text, source):
     for line in text.splitlines():
         line = line.strip()
         if not line.startswith("{"):
-            continue  # lineas de Jetty/Javalin copiadas de la consola
+            continue
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
-            continue  # linea cortada por un proceso matado a mitad de escritura
+            continue
         if isinstance(event, dict) and "event" in event:
             event["_source"] = source
             events.append(event)
@@ -69,7 +68,7 @@ def load_nodes(urls):
         try:
             with urllib.request.urlopen(url + "/internal/events", timeout=10) as r:
                 events += parse_lines(r.read().decode("utf-8", errors="replace"), url)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             print(f"AVISO: no se pudo leer {url}: {e}", file=sys.stderr)
     return events
 
@@ -88,7 +87,7 @@ def dedupe(events):
 
 def keep_last_run(events):
     """Un log acumula todos los reinicios; aqui se queda con el ultimo proceso de cada worker."""
-    latest = {}   # worker_id -> (ts_ms, pid) del ultimo arranque
+    latest = {}
     for e in events:
         if e["event"] in ("worker_started", "coordinator_started") and e.get("pid") is not None:
             current = latest.get(e.get("worker_id"))
@@ -108,12 +107,11 @@ def parse_since(text):
 
 
 def build(events):
-    workers = {}      # (hostname, worker_id) -> info
-    assigned = {}     # task_id -> quien lo asigno el coordinador
+    workers = {}
+    assigned = {}
     coordinators = {}
-    # Primero todas las asignaciones, para no depender del orden de lectura de los logs.
-    trace = defaultdict(list)    # task_id o request_id -> eventos
-    roles = defaultdict(list)    # (host, worker) -> eventos de arranque / cambio de roles
+    trace = defaultdict(list)
+    roles = defaultdict(list)
     for e in events:
         if e["event"] == "task_assigned" and e.get("task_id"):
             assigned[e["task_id"]] = (e.get("assigned_to"), e.get("assigned_host"))

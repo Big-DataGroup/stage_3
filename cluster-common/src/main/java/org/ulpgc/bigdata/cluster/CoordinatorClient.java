@@ -10,7 +10,6 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 
-/** HTTP client used by workers to talk to the coordinator. */
 public class CoordinatorClient {
 
     public static final String LEASE_HEADER = "X-Lease-Token";
@@ -78,7 +77,6 @@ public class CoordinatorClient {
         return response.body();
     }
 
-    /** @return empty when no version has been published yet */
     public Optional<IndexManifest> latestManifest() throws IOException, InterruptedException {
         HttpResponse<byte[]> response = send(request("/internal/index/latest").GET());
         if (response.statusCode() == 404) return Optional.empty();
@@ -93,7 +91,6 @@ public class CoordinatorClient {
         return response.body();
     }
 
-    /** Forwards a submission received by a worker; returns status and body unchanged. */
     public HttpResponse<byte[]> forward(String path, byte[] body)
             throws IOException, InterruptedException {
         return send(request(path).header("Content-Type", "application/json")

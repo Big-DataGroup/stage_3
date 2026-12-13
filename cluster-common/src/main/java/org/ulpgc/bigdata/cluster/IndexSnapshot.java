@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-/** Complete copy of the index as shipped to search replicas (gzip-compressed JSON). */
 public record IndexSnapshot(long version, List<IndexSegment> segments) {
 
     public byte[] encode() throws IOException {

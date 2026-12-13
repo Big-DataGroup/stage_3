@@ -11,10 +11,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Evidence log: one JSON object per line, always stamped with the physical
- * host, worker identity, process id and thread.
- */
 public final class EventLog implements AutoCloseable {
 
     private final Path file;
@@ -30,7 +26,7 @@ public final class EventLog implements AutoCloseable {
         boolean truncatedLine = endsWithoutNewline(file);
         this.writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        if (truncatedLine) writer.newLine();   // the previous process was killed mid-write
+        if (truncatedLine) writer.newLine();
     }
 
     private static boolean endsWithoutNewline(Path file) throws IOException {
@@ -43,7 +39,6 @@ public final class EventLog implements AutoCloseable {
         }
     }
 
-    /** @param keysAndValues alternating field names and values */
     public void log(String event, Object... keysAndValues) {
         Map<String, Object> entry = new LinkedHashMap<>();
         long now = System.currentTimeMillis();

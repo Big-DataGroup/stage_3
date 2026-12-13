@@ -10,7 +10,6 @@ import org.ulpgc.bigdata.cluster.TaskType;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/** Fetches a stored document over the network, verifies it and tokenises it. */
 public class IndexingTaskHandler implements TaskHandler {
 
     private final CoordinatorClient coordinator;

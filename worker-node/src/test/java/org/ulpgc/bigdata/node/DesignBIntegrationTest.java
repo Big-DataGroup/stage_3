@@ -120,7 +120,6 @@ public class DesignBIntegrationTest {
 
         HttpClient client = HttpClient.newHttpClient();
 
-        // 1. Fase de INGEST separada
         HttpResponse<String> ingestResp = client.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker1Port + "/internal/ingest"))
                         .header("Content-Type", "application/json")
@@ -139,7 +138,6 @@ public class DesignBIntegrationTest {
             return docResp.statusCode() == 200;
         });
 
-        // 2. Fase de INDEX separada
         HttpResponse<String> indexResp = client.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker1Port + "/internal/index"))
                         .header("Content-Type", "application/json")
@@ -163,7 +161,6 @@ public class DesignBIntegrationTest {
             return ready1.statusCode() == 200 && ready2.statusCode() == 200;
         });
 
-        // 3. Consulta en ambos nodos del Diseño B y verificación de resultados idénticos
         HttpResponse<String> searchW1 = client.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker1Port + "/api/search?q=rabbit"))
                         .GET().build(),
@@ -179,7 +176,6 @@ public class DesignBIntegrationTest {
         assertTrue(searchW1.body().contains("\"bookId\":11"));
         assertTrue(searchW1.body().contains("\"author\":\"Lewis Carroll\""));
 
-        // 4. Verifica que el pie tras el marcador de cierre de Gutenberg NO se indexó
         HttpResponse<String> noiseSearch = client.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + worker2Port + "/api/search?q=footernoisetoken"))
                         .GET().build(),

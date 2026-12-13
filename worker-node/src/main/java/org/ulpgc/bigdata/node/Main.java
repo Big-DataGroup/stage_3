@@ -3,10 +3,6 @@ package org.ulpgc.bigdata.node;
 import org.ulpgc.bigdata.cluster.NodeConfig;
 import org.ulpgc.bigdata.control.coordinator.CoordinatorServer;
 
-/**
- * Single entry point of the cluster. The configuration decides whether the
- * process is the coordinator or an application worker, and with which roles.
- */
 public final class Main {
 
     public static void main(String[] args) {

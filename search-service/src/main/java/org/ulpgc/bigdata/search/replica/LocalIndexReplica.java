@@ -23,11 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
-/**
- * Design A: a complete, immutable, in-memory copy of one published index
- * version. A background thread pulls newer versions, verifies them and swaps
- * the reference atomically, so each query sees exactly one version.
- */
 public class LocalIndexReplica implements SearchBackend {
 
     private final CoordinatorClient coordinator;
@@ -36,7 +31,6 @@ public class LocalIndexReplica implements SearchBackend {
     private final EventLog events;
 
     private volatile Loaded current;
-    /** False until this process has reconciled once with the coordinator (or found it down). */
     private volatile boolean synced;
     private volatile String reason = "No index version loaded yet";
     private volatile boolean running;
@@ -74,7 +68,6 @@ public class LocalIndexReplica implements SearchBackend {
         syncThread.start();
     }
 
-    /** One synchronisation step; public for tests. */
     public void syncOnce() {
         Optional<IndexManifest> latest;
         try {
@@ -83,7 +76,6 @@ public class LocalIndexReplica implements SearchBackend {
             Thread.currentThread().interrupt();
             return;
         } catch (IOException | RuntimeException e) {
-            // Coordinator down: a verified local copy remains servable (possibly stale).
             if (current != null) synced = true;
             reason = current != null
                     ? "Serving local copy; coordinator unreachable"
@@ -128,7 +120,7 @@ public class LocalIndexReplica implements SearchBackend {
             Storage.writeAtomically(snapshotFile(manifest.version()), bytes);
             Storage.writeAtomically(manifestFile(),
                     Json.GSON.toJson(manifest).getBytes(StandardCharsets.UTF_8));
-            current = loaded;      // visibility point of the new version on this replica
+            current = loaded;
             synced = true;
             reason = "Up to date";
             lastProblem = null;
@@ -182,7 +174,6 @@ public class LocalIndexReplica implements SearchBackend {
         }
     }
 
-    /** Logs each distinct problem once instead of on every poll. */
     private void problem(String event, String detail) {
         String key = event + detail;
         if (!key.equals(lastProblem)) {

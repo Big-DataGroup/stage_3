@@ -10,14 +10,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Startup configuration shared by every node. Precedence: command-line flag
- * ({@code --name=value}), then environment variable, then default value.
- * The same JAR takes any role without recompiling.
- */
 public final class NodeConfig {
 
-    /** Flag name -> environment variable. */
     private static final Map<String, String> OPTIONS = new LinkedHashMap<>();
 
     static {
@@ -49,7 +43,7 @@ public final class NodeConfig {
     private NodeConfig(Map<String, String> values, String hostname) {
         this.values = values;
         this.hostname = hostname;
-        roles();          // fail fast on invalid values
+        roles();
         design();
     }
 
@@ -136,7 +130,6 @@ public final class NodeConfig {
         return text("coordinator", "http://localhost:7000").replaceAll("/+$", "");
     }
 
-    /** Reserved for service discovery (design B / routing); empty when unused. */
     public String consulHost() { return text("consul-host", ""); }
 
     public String workerId() {

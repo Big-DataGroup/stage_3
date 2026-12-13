@@ -93,7 +93,6 @@ function Run-MeasuredBenchmark($runId, $concurrency, $durSec) {
     @{ document_count = $docCount; design = $Design; concurrency = $concurrency } | ConvertTo-Json | Out-File -FilePath $metaPath -Encoding utf8
 }
 
-# 1. Prueba de escalabilidad + lote fijo de 4 libros (usa IDs ya descargados: 11..20)
 Write-Host "=== 1. Smoke: Ingesta y lote fijo ===" -ForegroundColor Cyan
 Ingest-Split -idsW1 @(11,12,13) -idsW2 @(14,15,16)
 $baseRes = Wait-For-TargetDocs -targetDocs 6
@@ -105,13 +104,11 @@ $rate = if ($probeRes.ElapsedMs -gt 0) { [math]::Round(4 / ($probeRes.ElapsedMs 
 
 Run-MeasuredBenchmark -runId "design-$($Design.ToLower())-scale_smoke-c8" -concurrency 8 -durSec 6
 
-# 2. Prueba de barrido de concurrencia (2 niveles x 1 rep x 6s)
 Write-Host "=== 2. Smoke: Barrido de concurrencia ===" -ForegroundColor Cyan
 foreach ($c in @(1, 8)) {
     Run-MeasuredBenchmark -runId "design-$($Design.ToLower())-sweep-c${c}-rep1" -concurrency $c -durSec 6
 }
 
-# 3. Prueba de carga mixta (8s con 1 lote paralelo)
 Write-Host "=== 3. Smoke: Carga mixta ===" -ForegroundColor Cyan
 $job = Start-Job -ScriptBlock {
     param($w1, $w2)

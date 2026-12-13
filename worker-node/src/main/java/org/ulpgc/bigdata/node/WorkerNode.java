@@ -18,7 +18,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
-/** An interchangeable application worker and its HTTP interface. */
 class WorkerNode {
 
     private final NodeConfig config;
@@ -26,7 +25,6 @@ class WorkerNode {
     private final CoordinatorClient coordinator;
     private final RoleManager roles;
     private final Semaphore searchSlots;
-    /** Public results keep the Stage 2 JSON format (camelCase). */
     private final Gson resultGson = new Gson();
     private Javalin app;
 
@@ -44,10 +42,8 @@ class WorkerNode {
         this.app = Javalin.create(javalin ->
                 javalin.http.defaultContentType = "application/json");
 
-        // Public API: the only route the gateway may expose.
         app.get("/api/search", this::search);
 
-        // Internal API: reachable only inside the cluster network.
         app.get("/internal/health/ready", this::ready);
         app.post("/internal/ingest", ctx -> forward(ctx, "/internal/ingest"));
         app.post("/internal/index", ctx -> forward(ctx, "/internal/index"));
@@ -61,7 +57,7 @@ class WorkerNode {
             ctx.result(events.readAll());
         });
 
-        app.start(config.port());     // fails here, before claiming work, if the port is taken
+        app.start(config.port());
 
         events.log("worker_started", "design", config.design(), "port", config.port(),
                 "roles", List.copyOf(config.roles()),
@@ -156,7 +152,6 @@ class WorkerNode {
         }
     }
 
-    /** Any worker accepts submissions; the coordinator owns the queue. */
     private void forward(Context ctx, String path) throws InterruptedException {
         try {
             HttpResponse<byte[]> response = coordinator.forward(path, ctx.bodyAsBytes());

@@ -29,7 +29,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** Design B: answers search queries directly from the partitioned Hazelcast index. */
 public class DistributedIndexBackend implements SearchBackend {
 
     private final NodeConfig config;

@@ -13,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Design B: writes indexed segments into Hazelcast distributed maps and acknowledges the task. */
 public class DistributedIndexPublisher implements IndexPublisher {
 
     private final CoordinatorClient coordinator;

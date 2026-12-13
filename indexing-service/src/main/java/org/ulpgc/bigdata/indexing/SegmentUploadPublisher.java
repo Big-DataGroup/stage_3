@@ -7,7 +7,6 @@ import org.ulpgc.bigdata.cluster.Json;
 
 import java.nio.charset.StandardCharsets;
 
-/** Design A. */
 public class SegmentUploadPublisher implements IndexPublisher {
 
     private final CoordinatorClient coordinator;

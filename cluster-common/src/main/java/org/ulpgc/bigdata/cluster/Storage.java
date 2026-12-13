@@ -13,7 +13,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-/** Checksums and crash-safe file writes. */
 public final class Storage {
 
     private Storage() { }
@@ -26,10 +25,6 @@ public final class Storage {
         }
     }
 
-    /**
-     * Writes to a temporary file, forces it to disk and renames it over the
-     * target, so readers see either the old content or the complete new one.
-     */
     public static void writeAtomically(Path target, byte[] content) throws IOException {
         Path parent = target.toAbsolutePath().getParent();
         Files.createDirectories(parent);
@@ -47,8 +42,6 @@ public final class Storage {
     }
 
     private static void move(Path source, Path target) throws IOException {
-        // Windows briefly refuses to replace a file that another handle
-        // (antivirus, a concurrent reader) has open: retry a few times.
         for (int attempt = 1; ; attempt++) {
             try {
                 try {

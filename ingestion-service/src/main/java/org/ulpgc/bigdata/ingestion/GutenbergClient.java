@@ -25,7 +25,6 @@ public class GutenbergClient {
         this(DEFAULT_BASE_URL);
     }
 
-    /** @param baseUrl Gutenberg or a local mirror with the same paths */
     public GutenbergClient(String baseUrl) {
         this(HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NORMAL)

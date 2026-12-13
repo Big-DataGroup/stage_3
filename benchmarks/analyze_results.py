@@ -57,13 +57,11 @@ df_mix = pd.DataFrame(query_mix_rows)
 if not df_mix.empty:
     df_mix.to_csv(OUT_DIR / "query_mix_common_vs_rare.csv", index=False)
 
-# 1. Metricas de indexacion
 idx_files = sorted(RESULTS_DIR.glob("indexing_metrics_design_*.csv"))
 if idx_files:
     df_idx = pd.concat([pd.read_csv(p) for p in idx_files], ignore_index=True)
     df_idx.to_csv(OUT_DIR / "indexing_fixed_batch_metrics.csv", index=False)
 
-# 2. Recursos por proceso Java
 res_rows = []
 for p in sorted(RESULTS_DIR.glob("process_resources_design_*.csv")):
     with open(p, "r", encoding="utf-8-sig") as f:
@@ -84,11 +82,9 @@ if res_rows:
     print("\n=== RECURSOS MEDIOS POR PROCESO JAVA ===")
     print(df_res.groupby(["design", "process_role"])[["cpu_delta_s", "ram_working_set_mb", "ram_private_mb"]].mean().round(2).to_string())
 
-# 3. Desglose limpio de eventos internos (solo eventos con metricas de tiempo reales, sin NaN)
 internal_events = []
 for log_file in sorted(Path("data").rglob("events*")):
     if log_file.is_file():
-        # Identifica el directorio raiz del nodo (ej. coord-a-s3, w1-a-s3, etc.)
         node_dir = log_file.parent.parent.name if log_file.parent.name == "logs" else log_file.parent.name
         with open(log_file, "r", encoding="utf-8-sig", errors="ignore") as f:
             for line in f:
@@ -106,7 +102,6 @@ if internal_events:
     metric_cols = [c for c in ["duration_ms", "build_ms", "download_ms", "since_publish_ms"] if c in df_ev.columns]
     clean_ev = df_ev.dropna(subset=metric_cols, how="all")
     if not clean_ev.empty:
-        # Apila las metricas por fila y elimina los nulos: 0 campos vacios en el CSV
         melted = clean_ev.melt(
             id_vars=["node_dir", "event"],
             value_vars=metric_cols,
@@ -124,10 +119,8 @@ if internal_events:
         print("\n=== DESGLOSE LIMPIO DE TIEMPOS INTERNOS (0 NULLS) ===")
         print(summary_ev.to_string(index=False))
 
-# 4. Grafica comparativa completa (4 paneles)
 fig, axes = plt.subplots(2, 2, figsize=(15, 10))
 
-# Panel 1: Latencia p95 vs Tamano del Corpus (c=8)
 scale_df = df[df["folder_name"].str.contains("scale", case=False)].dropna(subset=["document_count"])
 if not scale_df.empty:
     for design, grp in scale_df.sort_values("document_count").groupby("design"):
@@ -138,7 +131,6 @@ if not scale_df.empty:
     axes[0, 0].grid(True, alpha=0.3)
     axes[0, 0].legend()
 
-# Paneles 2 y 3: Barrido de concurrencia
 sweep = df[df["folder_name"].str.contains("sweep", case=False)].copy()
 if not sweep.empty:
     agg = sweep.groupby(["design", "concurrency"]).agg(
@@ -164,7 +156,6 @@ if not sweep.empty:
     axes[1, 0].grid(True, alpha=0.3)
     axes[1, 0].legend()
 
-# Panel 4: Terminos comunes vs raros (en barrido de concurrencia)
 if not df_mix.empty:
     mix_sweep = df_mix[df_mix["run_id"].str.contains("sweep", case=False)]
     if not mix_sweep.empty:
