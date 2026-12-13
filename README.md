@@ -491,3 +491,14 @@ python3 scripts/reconcile.py report "evidence/*.json" --out evidence/reconciliat
 # 3. Collect logs/events.jsonl across all nodes under data/ and archive the run
 python3 scripts/collect_run.py --run-id B-20261210-1 --design B --note "2-PC multi-machine test with worker failure"
 ```
+
+---
+
+## Repository, Demonstration Video & Team
+
+* **GitHub Repository:** [https://github.com/Big-DataGroup/stage_3](https://github.com/Big-DataGroup/stage_3)
+* **Demonstration Video:** [Stage 3 Lab Deployment, Fault Tolerance & Benchmark Demo](https://www.youtube.com/watch?v=yoNgDqEnxOk)
+* **Team (`Big Data Group`):**
+    * Daniela Martel Valido
+    * Javier Guerra Redondo
+    * Alejandro Morales Monroy
