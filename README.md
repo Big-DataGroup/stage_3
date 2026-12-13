@@ -497,7 +497,7 @@ python3 scripts/collect_run.py --run-id B-20261210-1 --design B --note "2-PC mul
 ## Repository, Demonstration Video & Team
 
 * **GitHub Repository:** [https://github.com/Big-DataGroup/stage_3](https://github.com/Big-DataGroup/stage_3)
-* **Demonstration Video:** [Stage 3 Lab Deployment, Fault Tolerance & Benchmark Demo]([https://www.youtube.com/watch?v=yoNgDqEnxOk](https://www.youtube.com/watch?v=G7dse4o6CDI))
+* **Demonstration Video:** [Stage 3 Lab Deployment, Fault Tolerance & Benchmark Demo](https://www.youtube.com/watch?v=yoNgDqEnxOk](https://www.youtube.com/watch?v=G7dse4o6CDI)
 * **Team (`Big Data Group`):**
     * Daniela Martel Valido
     * Javier Guerra Redondo
